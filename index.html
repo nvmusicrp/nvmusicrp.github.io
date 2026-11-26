@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escala e Repertório</title>
+<meta name="theme-color" content="#5b5be6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Escala">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=2.0.0">
+<style>body{padding-top:env(safe-area-inset-top)}</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#agenda"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span>Escala e Repertório<small id="igreja">Ministério de Louvor</small></span></a>
+  <div class="hr"><span class="role" id="role"></span><button class="eu ic" id="tema" aria-label="Tema"></button><a class="eu ic" href="#avisos" aria-label="Avisos" title="Avisos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></a><button class="eu ic" id="eubtn" aria-label="Minha conta"></button></div>
+  <nav class="tabs" id="tabs">
+    <a href="#agenda" data-t="agenda">Agenda</a>
+    <a href="#mes" data-t="mes">Escala</a>
+    <a href="#musicas" data-t="musicas">Músicas</a>
+    <a href="#lideres" data-t="lideres">Líderes</a>
+    <a href="#historico" data-t="historico">Histórico</a>
+  </nav>
+</div></header>
+<main><div class="wrap" id="app"><p class="muted">Carregando…</p></div></main>
+<div class="toast" id="toast"></div>
+<!-- Firebase (login e banco de dados). Versão fixa: atualize junto com o app. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<!-- config.js é SEU: guarda as chaves do Firebase e nunca é substituído nas atualizações -->
+<script src="config.js"></script>
+<script src="dados-iniciais.js?v=2026-11-26-3"></script>
+<script src="importadores.js?v=2.0.0"></script>
+<script src="app.js?v=2.0.0"></script>
+</body>
+</html>

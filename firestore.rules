@@ -1,0 +1,55 @@
+rules_version = '2';
+// =====================================================================
+// Regras de segurança do banco (Cloud Firestore) — Escala e Repertório
+// Cole este arquivo inteiro em: Firebase > Firestore Database > Regras > Publicar
+// Troque o e-mail da linha DONO pelo e-mail Google de quem monta a escala
+// (o mesmo de "donoEmail" no config.js).
+//
+// Perfis (coleção "membros", um documento por e-mail):
+//   escalador  -> lê e altera tudo
+//   integrante -> lê tudo; grava repertórios e confirmações de presença
+//   consulta   -> só lê
+// Se uma coleção nova for criada no app, inclua aqui a regra dela.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function DONO() { return 'nvmusicrp@gmail.com'; }
+
+    function logado() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function ehDono() { return logado() && email() == DONO(); }
+    function membro() { return exists(/databases/$(database)/documents/membros/$(email())); }
+    function papel() { return get(/databases/$(database)/documents/membros/$(email())).data.papel; }
+    function consultaAberta() {
+      return exists(/databases/$(database)/documents/config/acesso)
+        && get(/databases/$(database)/documents/config/acesso).data.consultaAberta == true;
+    }
+
+    function escalador()  { return ehDono() || (logado() && membro() && papel() == 'escalador'); }
+    function integrante() { return escalador() || (logado() && membro() && papel() == 'integrante'); }
+    function leitor()     { return escalador() || (logado() && (membro() || consultaAberta())); }
+
+    // Escala, músicas, avisos e versão dos dados: todos leem, só o escalador altera
+    match /cultos/{id}  { allow read: if leitor(); allow write: if escalador(); }
+    match /acervo/{id}  { allow read: if leitor(); allow write: if escalador(); }
+    match /config/{id}  { allow read: if leitor() || (logado() && id == 'acesso'); allow write: if escalador(); }
+    match /meta/{id}    { allow read: if leitor(); allow write: if escalador(); }
+
+    // Repertórios e confirmações: integrantes também gravam
+    match /repertorios/{id}  { allow read: if leitor(); allow write: if integrante(); }
+    match /confirmacoes/{id} { allow read: if leitor(); allow write: if integrante(); }
+
+    // Membros: cada um lê o próprio perfil; só o escalador gerencia
+    match /membros/{mail} {
+      allow read: if escalador() || (logado() && mail == email());
+      allow write: if escalador();
+    }
+
+    // Pedidos de acesso: quem entrou pela primeira vez cria o seu; o escalador vê e apaga
+    match /pedidos/{mail} {
+      allow create, update: if logado() && mail == email();
+      allow read, delete: if escalador() || (logado() && mail == email());
+    }
+  }
+}

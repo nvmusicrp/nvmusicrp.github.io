@@ -1,0 +1,10 @@
+{
+  "versao": "2.0.0",
+  "data": "2026-11-26",
+  "notas": [
+    "Login com conta Google e perfis (escalador, integrante, consulta)",
+    "Importar escala do PDF ou de planilha",
+    "Importar repertórios do WhatsApp ou de planilha",
+    "Importar músicas de planilha e backup completo"
+  ]
+}

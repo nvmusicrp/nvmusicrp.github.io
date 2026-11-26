@@ -1,0 +1,96 @@
+# Instruções para o Claude — app "Escala e Repertório"
+
+Leia este arquivo inteiro antes de alterar o projeto. Ele descreve como o app é feito
+e as regras para manter as atualizações seguras para quem já usa.
+
+## O que é
+
+App web (funciona no celular e no computador, pode ser instalado na tela inicial) do
+ministério de louvor NV Music Jacarepaguá. Substitui o grupo de WhatsApp para:
+escala mensal, repertório de cada culto, histórico por líder, acervo de músicas e avisos.
+
+- Hospedagem: GitHub Pages em https://nvmusicrp.github.io (repositório nvmusicrp/nvmusicrp.github.io), arquivos estáticos, sem etapa de build.
+- Firebase: projeto nvmusicrp.
+- Banco e login: Firebase (Cloud Firestore + Authentication com Google), plano gratuito Spark.
+- Sem `config.js` preenchido, o app abre em **modo demonstração** (banco `LocalDB`
+  no localStorage, com a mesma interface do Firestore). Use isso para testar.
+
+## Arquivos
+
+| Arquivo | Função | Pode alterar? |
+|---|---|---|
+| `index.html` | Esqueleto da página, carrega Firebase e os scripts | Sim (mantenha a ordem dos scripts) |
+| `styles.css` | Visual (tema claro/escuro por `light-dark()` e `data-theme`) | Sim |
+| `app.js` | Telas, rotas (#hash), gravação, login, perfis, importação (telas), versão | Sim |
+| `importadores.js` | Funções puras que leem PDF/planilha/texto. Testáveis no Node (`require`) | Sim |
+| `config.js` | Chaves do Firebase e e-mail do dono **desta igreja** | **Nunca** sobrescreva |
+| `firestore.rules` | Regras de segurança do banco (colar no console do Firebase) | Sim, e avise o usuário para republicar |
+| `version.json` | Versão publicada; o app compara e mostra "Nova versão disponível" | Sim, a cada versão |
+| `CHANGELOG.md` | Histórico de versões em português simples | Sim, a cada versão |
+| `dados-iniciais.json` / `dados-iniciais.js` | Carga inicial (escala nov/2026, 316 músicas, avisos, repertórios jun–nov/2026). O app SOMA ao banco o que não existe quando `seedVersao` muda; nunca sobrescreve. Para incluir dados novos: acrescente nos dois arquivos e mude `seedVersao`. Só dados reais enviados pelo usuário. | Sim, para incrementar |
+| `modelos/*.xlsx` | Planilhas modelo para o escalador | Se mudar colunas, mude o importador junto |
+| `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
+
+## Dados (Firestore)
+
+| Coleção / doc | Conteúdo | Quem grava |
+|---|---|---|
+| `cultos/{id}` | `{tipo, extra, data:'AAAA-MM-DD', hora:'HH:MM', chegada, lider, escala:{Teclado, Guitarra, Violão, Baixo, Bateria, 'Vocal 1','Vocal 2','Vocal 3'}, atualizado}`. id = `c{data}-{manha\|noite\|quarta\|slug-do-evento}` | escalador |
+| `repertorios/{idDoCulto}` | `{musicas:[{nome,tom,link}], playlist, obs, data, titulo, lider, atualizado, por}` | integrante+ |
+| `confirmacoes/{idCulto}__{slug-nome}` | `{culto, nome, em, por}` | integrante+ |
+| `acervo/{m-slug-do-titulo}` | `{nome, artista, tom, categoria(classe), andamento, idade, tema, lideres:[], num, link, cifra, obs}` | escalador |
+| `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
+| `config/acesso` | `{consultaAberta:bool}` | escalador |
+| `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email}` | escalador |
+| `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
+| `meta/app` | `{schema, versaoApp}` | escalador |
+
+Tipos de culto: `Dom Manhã`, `Dom Noite`, `Quarta`, `Especial` (o nome do evento fica em `extra`).
+Na escala, `''` = ainda não definido; `'-'` = a função não terá ninguém.
+Tons em cifra americana (C, C#, Db… Am). Nomes de pessoas em caixa mista ("Maria Souza").
+
+## Regras para cada atualização
+
+1. **Versão**: suba `APP_VERSION` no topo de `app.js`, a mesma versão em `version.json`
+   e nos `?v=` de `index.html` (styles, importadores, app). Registre em `NOVIDADES`
+   (app.js) e em `CHANGELOG.md`. Use x.y.z: z = correção, y = recurso novo, x = mudança grande.
+2. **Estrutura dos dados**: se mudar o formato de algum documento, incremente
+   `SCHEMA_VERSION` e escreva `MIGRACOES[n]` em app.js, que recebe o estado e devolve
+   `[{path, data}]`. O escalador roda pela tela Minha conta > Versão e manutenção.
+   Nunca apague campos que versões antigas ainda leem sem migrar.
+3. **Coleção nova**: inclua regra em `firestore.rules` e diga ao usuário para colar e publicar
+   as regras de novo no console do Firebase.
+4. **Segurança**: todo valor vindo do banco ou de arquivos vai para a tela com `esc()`;
+   links só se começarem com `https://` (`safeUrl`). Não use `innerHTML` com dados crus.
+5. **Não quebre o que existe**: rotas (#agenda, #mes, #musicas, #lideres, #historico,
+   #avisos, #conta, #membros, #importar-escala|musicas|legado|backup, #sistema, #ver-ID,
+   #rep-ID, #escala-ID, #lider-SLUG, #musica-ID) podem estar salvas como atalho.
+6. **Importadores**: mantenha as funções puras em `importadores.js`. Ao mudar, rode os testes
+   abaixo com os arquivos de exemplo.
+7. **Texto da interface** em português do Brasil, frases curtas, sem jargão.
+8. Não altere `config.js`. Se precisar de configuração nova, leia com valor padrão
+   (`CFG.algo || padrao`) e explique ao usuário o que acrescentar.
+
+## Como testar
+
+```bash
+# servidor local (modo demonstração, sem Firebase)
+python3 -m http.server 8000
+# abra http://localhost:8000/#sistema > "Carregar dados iniciais" > Restaurar
+# em Minha conta, "Simular perfil" troca entre escalador / integrante / consulta
+
+# importadores no Node
+node -e "const I=require('./importadores.js'); console.log(I.lerWhatsApp('*Repertório Dom Noite*\n29-NOV-26\n1. Escape - B'))"
+```
+
+Checklist antes de entregar: `node --check app.js importadores.js`; telas em 390 px de
+largura no claro e no escuro sem rolagem lateral; importar o PDF da escala e as três
+planilhas modelo; perfis integrante e consulta sem acesso às áreas do escalador.
+
+## Como entregar a atualização
+
+- Se o repositório GitHub estiver conectado: faça commit na branch principal com a
+  mensagem "vX.Y.Z: resumo". O GitHub Pages publica sozinho em ~1 minuto e o app
+  avisa os usuários.
+- Se não: entregue os arquivos alterados (nunca o config.js) e explique em 2–3 passos
+  como subir pelo site do GitHub (Add file > Upload files > Commit).

@@ -1,0 +1,1010 @@
+{
+
+/* =====================================================================
+   app.js — Escala e Repertório
+   Estrutura (leia CLAUDE.md antes de alterar):
+   - Dados: Firestore (Firebase) ou, sem config.js preenchido, um banco
+     local de demonstração com a MESMA interface (LocalDB, abaixo).
+   - Perfis: escalador / integrante / consulta (coleção "membros").
+   - Telas: funções view*() que devolvem HTML; render() escolhe pela rota (#hash).
+   - Importação: importadores.js (funções puras) + telas #importar.
+   Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
+   ===================================================================== */
+const APP_VERSION = '2.0.0';
+const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
+const NOVIDADES = [
+  {versao:'2.0.0', data:'2026-11-26', itens:[
+    'Login com conta Google e perfis (escalador, integrante, consulta)',
+    'Importar escala do PDF ou de planilha',
+    'Importar repertórios do WhatsApp (colado ou exportado) ou de planilha',
+    'Importar músicas de planilha; backup completo em arquivo',
+    'Aviso automático quando há versão nova do app']}
+];
+const CFG = window.APP_CONFIG || {};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => /^https:\/\//i.test(String(u||'').trim()) ? String(u).trim() : '';
+const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+const app = $('#app');
+
+/* ---------- Tipos de culto e funções ---------- */
+const TIPOS = {
+  'Dom Manhã': {hora:'08:30', chegada:'07:00', cor:'#2a8394'},
+  'Dom Noite': {hora:'18:30', chegada:'16:30', cor:'#5e4c80'},
+  'Quarta':    {hora:'19:30', chegada:'19:00', cor:'#d0650f'},
+  'Especial':  {hora:'', chegada:'', cor:'#5f8230'}
+};
+const BANDA = ['Teclado','Guitarra','Violão','Baixo','Bateria'];
+const VOCAL = ['Vocal 1','Vocal 2','Vocal 3'];
+const POS = [...BANDA, ...VOCAL];
+const tipoOf = c => TIPOS[c.tipo] ? c.tipo : 'Especial';
+const titleOf = c => { const t = tipoOf(c); return t === 'Especial' ? (c.extra || 'Evento especial') : t.replace('Dom ','Domingo ') + (c.extra ? ' · ' + c.extra : ''); };
+const corOf = c => TIPOS[tipoOf(c)].cor;
+const isVago = v => !v || !String(v).trim();
+const isNenhum = v => String(v||'').trim() === '-';
+const pessoasDe = c => [c.lider, ...POS.map(p => (c.escala||{})[p])].filter(v => !isVago(v) && !isNenhum(v));
+
+/* ---------- Tons ---------- */
+const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const ALIAS = {Db:'C#','D#':'Eb',Gb:'F#','G#':'Ab','A#':'Bb',Cb:'B','E#':'F',Fb:'E','B#':'C'};
+const PT = {C:'Dó',D:'Ré',E:'Mi',F:'Fá',G:'Sol',A:'Lá',B:'Si'};
+function parseKey(k){ const m = /^([A-G])([#b]?)(.*)$/.exec(String(k||'').trim()); if(!m) return null; let r = m[1]+m[2]; r = ALIAS[r]||r; const i = NOTES.indexOf(r); return i<0 ? null : {i, suf:m[3]}; }
+function transpose(k,n){ const p = parseKey(k); if(!p || !n) return k; return NOTES[((p.i+n)%12+12)%12] + p.suf; }
+function keyName(k){ const p = parseKey(k); if(!p) return ''; const n = NOTES[p.i]; return PT[n[0]] + (n[1]==='#'?' sustenido':n[1]==='b'?' bemol':'') + (/^m(?!aj)/.test(p.suf)?' menor':' maior'); }
+const KEYLIST = NOTES.flatMap(n => [n, n+'m']);
+
+/* ---------- Datas ---------- */
+const MES = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today = () => iso(new Date());
+const D = s => new Date(s+'T12:00');
+const fmtLong = d => d ? D(d).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}) : 'Sem data';
+const fmtShort = d => d ? D(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}) : '';
+const wd = d => D(d).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');
+const fmtZap = d => { if(!d) return ''; const [y,m,dd] = d.split('-'); return dd+'-'+MES[+m-1]+'-'+y.slice(2); };
+const cap = s => s ? s[0].toUpperCase()+s.slice(1) : s;
+const mesNome = ym => { const [y,m] = ym.split('-'); return cap(new Date(+y, +m-1, 1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})); };
+const hm = h => h ? h.replace(':','h') : '';
+function prazo(c){
+  if(!c.data) return '';
+  const d = D(c.data);
+  if(tipoOf(c) === 'Quarta') d.setDate(d.getDate()-1);
+  else if(d.getDay() === 0) d.setDate(d.getDate()-4);
+  else d.setDate(d.getDate()-3);
+  return iso(d);
+}
+
+
+/* ---------- Estado ---------- */
+let db = null, mode = 'local', loaded = false, slow = false;
+let isAdmin = false, canMember = false;         // escalador / integrante (definidos pelo perfil)
+let papel = '', authUser = null, membro = null, fase = 'carregando';   // fase: carregando | login | pendente | app
+let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null;
+let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
+let cultos = [], reps = {}, confs = [], config = null, acervo = [];
+let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
+const transp = {};
+let draft = null, edraft = null, cfgDraft = null, delArm = null, libQ = '', soMeus = false;
+let mesSel = today().slice(0,7), anoSel = today().slice(0,4), ldAno = 'tudo', ldQ = '';
+const LS = 'escala-louvor-v3', LSEU = 'escala-louvor-eu';
+let eu = ''; try{ eu = localStorage.getItem(LSEU) || ''; }catch(e){}
+let euManual = !!eu;
+const isMe = n => eu && norm(n) === norm(eu);
+const papelDe = c => { if(!eu) return []; const r = []; if(isMe(c.lider)) r.push('Líder'); for(const p of POS) if(isMe((c.escala||{})[p])) r.push(p); return r; };
+const newId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const R = c => reps[c.id] || {musicas:[], playlist:'', obs:''};
+const nMus = c => (R(c).musicas||[]).length;
+const zapRep = c => { const r = R(c); return ['*Repertório '+titleOf(c)+'*', fmtZap(c.data), '', ...(r.musicas||[]).map((s,i)=>(i+1)+'. '+s.nome+(s.tom?' - '+s.tom:'')), ...(r.playlist?['',r.playlist]:[])].join('\n'); };
+const zapEsc = c => { const e = c.escala||{}; return ['*'+titleOf(c).toUpperCase()+' – '+fmtShort(c.data)+'*', (c.hora?'Culto '+hm(c.hora):'')+(c.chegada?' · chegada '+hm(c.chegada):''), 'Líder: '+(c.lider||'a definir'), ...POS.filter(p=>!isVago(e[p])&&!isNenhum(e[p])).map(p=>p+': '+e[p])].filter(Boolean).join('\n'); };
+
+/* ---------- Banco local de demonstração (mesma interface do Firestore) ---------- */
+function LocalDB(chave){
+  let dados = {}; try{ dados = JSON.parse(localStorage.getItem(chave)) || {}; }catch(e){}
+  const ouvintes = [];
+  const salvar = () => { try{ localStorage.setItem(chave, JSON.stringify(dados)); }catch(e){} };
+  const snapDoc = (p) => { const v = dados[p]; return {id:p.split('/').pop(), exists:v!==undefined, data:()=>v && JSON.parse(JSON.stringify(v)), metadata:{fromCache:false}}; };
+  const snapCol = (c) => { const docs = Object.keys(dados).filter(p=>p.startsWith(c+'/') && p.split('/').length===c.split('/').length+1).sort().map(snapDoc); return {docs, size:docs.length, empty:!docs.length, metadata:{fromCache:false}}; };
+  const avisar = () => setTimeout(()=>ouvintes.forEach(o=>o.cb(o.col ? snapCol(o.col) : snapDoc(o.doc))), 0);
+  const ref = (p) => ({id:p.split('/').pop(), path:p,
+    get: async()=>snapDoc(p), set: async(v)=>{ dados[p] = JSON.parse(JSON.stringify(v)); salvar(); avisar(); },
+    update: async(v)=>{ dados[p] = {...(dados[p]||{}), ...v}; salvar(); avisar(); }, delete: async()=>{ delete dados[p]; salvar(); avisar(); },
+    onSnapshot: (cb)=>{ const o = {doc:p, cb}; ouvintes.push(o); setTimeout(()=>cb(snapDoc(p)),0); return ()=>ouvintes.splice(ouvintes.indexOf(o),1); }});
+  const api = {
+    doc: ref,
+    collection: (c) => ({path:c, doc:(id)=>ref(c+'/'+(id||newId())),
+      onSnapshot:(cb)=>{ const o = {col:c, cb}; ouvintes.push(o); setTimeout(()=>cb(snapCol(c)),0); return ()=>ouvintes.splice(ouvintes.indexOf(o),1); },
+      get: async()=>snapCol(c)}),
+    batch: () => { const ops = []; return {set:(r,v)=>ops.push(()=>{ dados[r.path] = JSON.parse(JSON.stringify(v)); }), delete:(r)=>ops.push(()=>{ delete dados[r.path]; }), commit: async()=>{ ops.forEach(f=>f()); salvar(); avisar(); }}; },
+    _limpar: () => { dados = {}; salvar(); avisar(); }
+  };
+  return api;
+}
+/** Grava muitos documentos de uma vez (em lotes de 400). ops: [{path, data}] ou [{path, apagar:true}] */
+async function gravarLote(ops, progresso){
+  for(let i = 0; i < ops.length; i += 400){
+    const b = db.batch();
+    for(const o of ops.slice(i, i+400)){ const r = db.doc(o.path); if(o.apagar) b.delete(r); else b.set(r, o.data); }
+    await b.commit();
+    if(progresso) progresso(Math.min(i+400, ops.length), ops.length);
+  }
+}
+
+/* ---------- Gravação ---------- */
+function repBody(r, c){
+  c = c || {};
+  return {musicas:(r.musicas||[]).filter(s=>s.nome&&String(s.nome).trim()).map(s=>({nome:String(s.nome).trim(), tom:String(s.tom||'').trim(), link:safeUrl(s.link)})),
+    playlist:safeUrl(r.playlist), obs:String(r.obs||''), data:c.data||'', titulo:c.id?titleOf(c):'', lider:c.lider||'', atualizado:Date.now(), por:(authUser&&authUser.email)||''};
+}
+function cultoBody(c){
+  const e = {}; for(const p of POS) e[p] = String((c.escala||{})[p]||'').trim();
+  return {tipo:tipoOf(c), extra:String(c.extra||'').trim(), data:c.data||'', hora:c.hora||'', chegada:c.chegada||'', lider:String(c.lider||'').trim(), escala:e, atualizado:Date.now()};
+}
+async function saveCulto(c){
+  const b = cultoBody(c);
+  await db.collection('cultos').doc(c.id).set(b);
+}
+async function saveRep(id, r){
+  const c = cultos.find(x=>x.id===id) || {};
+  await db.collection('repertorios').doc(id).set(repBody(r, c));
+}
+async function delCulto(id){
+  await db.collection('cultos').doc(id).delete(); if(reps[id]) await db.collection('repertorios').doc(id).delete();
+}
+const confId = (cid, nome) => cid + '__' + norm(nome).replace(/[^a-z0-9]+/g,'-');
+async function setConf(cid, nome, on){
+  const id = confId(cid, nome);
+  const r = db.collection('confirmacoes').doc(id); if(on) await r.set({culto:cid, nome, em:Date.now(), por:(authUser&&authUser.email)||''}); else await r.delete();
+}
+const confirmado = (cid, nome) => confs.some(x=>x.id===confId(cid, nome));
+async function saveConfig(cf){ await db.doc('config/geral').set(cf); }
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove('show'), 2400); }
+async function guarded(fn, ok){
+  try{ await fn(); if(ok) toast(ok); return true; }
+  catch(e){
+    console.error(e);
+    if(e && (e.code === 'permission-denied' || e.code === 'invalid_argument')) toast('Seu acesso não permite essa alteração');
+    else if(e && (e.code === 'resource-exhausted' || e.code === 'quota_exceeded')) toast('Limite diário do banco atingido. Tente amanhã.');
+    else toast('Não foi possível salvar. Tente de novo.');
+    return false;
+  }
+}
+async function copy(t){ try{ await navigator.clipboard.writeText(t); toast('Texto copiado'); }catch(e){ toast('Não deu para copiar neste aparelho'); } }
+
+/* ---------- Derivados ---------- */
+function pessoas(){ const m = {}; for(const c of cultos) for(const n of pessoasDe(c)){ const k = norm(n); if(!m[k]) m[k] = n; } return Object.values(m).sort((a,b)=>a.localeCompare(b,'pt-BR')); }
+function library(ano){
+  const map = {};
+  for(const c of cultos){ if(ano && !(c.data||'').startsWith(ano)) continue;
+    for(const s of (R(c).musicas||[])){
+      const k = norm(s.nome); if(!k) continue;
+      const e = map[k] || (map[k] = {nome:s.nome.trim(), vezes:0, ultima:'', tons:{}, link:''});
+      e.vezes++; if(s.tom) e.tons[s.tom] = (e.tons[s.tom]||0)+1;
+      if((c.data||'') >= e.ultima){ e.ultima = c.data||''; if(s.link) e.link = s.link; }
+    } }
+  return Object.values(map).map(e=>({...e, tom:Object.entries(e.tons).sort((a,b)=>b[1]-a[1])[0]?.[0]||''}));
+}
+const ytSearch = n => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(n);
+const cifra = n => 'https://www.cifraclub.com.br/?q=' + encodeURIComponent(n);
+const sorted = () => [...cultos].sort((a,b)=>((a.data||'')+(a.hora||'')).localeCompare((b.data||'')+(b.hora||'')));
+
+/* ---------- Pedaços de tela ---------- */
+function keyBox(tom, tk){
+  if(!tom) return '<div class="key"><b>–</b><span>sem tom</span></div>';
+  const n = tk ? (transp[tk]||0) : 0, t = transpose(tom, n);
+  return '<div class="key"><b>'+esc(t)+'</b><span>'+esc(keyName(t))+'</span>'+(n?'<span>orig. '+esc(tom)+'</span>':'')
+    +(tk?'<div class="tr"><button data-tr="'+esc(tk)+'" data-d="-1" aria-label="Meio tom abaixo">−</button><button data-tr="'+esc(tk)+'" data-d="1" aria-label="Meio tom acima">+</button></div>':'')+'</div>';
+}
+function songRows(c, full){
+  return '<ol class="setlist">'+(R(c).musicas||[]).map((s,i)=>'<li class="song"><div class="num">'+(i+1)+'</div><div><div class="sname">'+esc(s.nome)+'</div>'
+    +(full?'<div class="links"><a href="'+esc(safeUrl(s.link)||ytSearch(s.nome))+'" target="_blank" rel="noopener">Ouvir</a><a href="'+esc(cifra(s.nome))+'" target="_blank" rel="noopener">Cifra</a></div>':'')
+    +'</div>'+keyBox(s.tom, full ? c.id+'_'+i : '')+'</li>').join('')+'</ol>';
+}
+function escalaBox(c, full){
+  const e = c.escala||{}, q = tipoOf(c) === 'Quarta';
+  const pos = p => { const v = e[p]; if(isVago(v)) return ''; const n = isNenhum(v) ? '—' : v;
+    return '<div class="pos'+(isMe(v)?' me':'')+'"><span>'+esc(p)+'</span><b>'+esc(n)+(full&&!isNenhum(v)&&confirmado(c.id,v)?' <span class="ok" title="Confirmou presença">✓</span>':'')+'</b></div>'; };
+  const vagas = POS.filter(p=>isVago(e[p]) && !(q && (p==='Guitarra' || VOCAL.includes(p))));
+  return '<p class="lider'+(isMe(c.lider)?' me':'')+'">Líder de adoração: <b>'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider):'a definir')+'</b>'+(full&&c.lider&&confirmado(c.id,c.lider)?' <span class="ok">✓</span>':'')+'</p>'
+    +'<div class="esc"><div><h3>Banda</h3>'+BANDA.map(pos).join('')+'</div>'
+    +(VOCAL.some(p=>!isVago(e[p]))?'<div><h3>Vocal</h3>'+VOCAL.map(pos).join('')+'</div>':'')+'</div>'
+    +(vagas.length?'<p class="sem">Sem escalado: '+esc(vagas.join(', '))+'</p>':'');
+}
+const AVC = [['#e9e7ff','#5b5be6'],['#ffe7e1','#d4553f'],['#dff5ef','#13866d'],['#fff1d3','#a8701a'],['#e3eeff','#2f63cf'],['#fbe4f2','#b9397f']];
+function av(n, cls){ const s = String(n||'?'); let h = 0; for(const ch of norm(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; const [bg,fg] = AVC[h % AVC.length];
+  const ini = s.split(/\s+/).filter(w=>w && !/^(d[aeo]s?)$/i.test(w)).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+  return '<span class="avt '+(cls||'')+'" style="background:'+bg+';color:'+fg+'" aria-hidden="true">'+esc(ini||'?')+'</span>'; }
+const CAL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
+const fmtHero = d => d ? D(d).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short'}).replace(/\./g,'') : '';
+const fmtBig = d => d ? D(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'}).replace(/\./g,'').replace(/ de /g,' ') : '';
+const tags = c => '<span class="tag" style="background:'+corOf(c)+'">'+esc(tipoOf(c))+'</span>'+(c.extra&&tipoOf(c)!=='Especial'?'<span class="tag" style="background:var(--key)">'+esc(c.extra)+'</span>':'');
+const dateBox = c => '<div class="dt" style="background:'+corOf(c)+'"><b>'+esc(c.data?c.data.slice(8):'?')+'</b><span>'+esc(c.data?wd(c.data):'')+'</span></div>';
+function cultoRow(c){
+  const p = papelDe(c), n = nMus(c), pend = !n && c.data >= today();
+  return '<a class="row" href="#ver-'+esc(c.id)+'">'+(c.lider&&!isNenhum(c.lider)?av(c.lider):dateBox(c))
+    +'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(cap(fmtHero(c.data)))+(c.hora?' · '+esc(hm(c.hora)):'')+(c.lider?' · '+esc(c.lider):'')+'</div></div>'
+    +'<span class="pill '+(p.length?'mine':pend?'pend':'')+'">'+(p.length?esc(p.join(', ')):n?n+' músicas':'sem repertório')+'</span></a>';
+}
+
+/* ---------- Telas ---------- */
+function viewAgenda(){
+  if(!cultos.length) return '<div class="card empty"><h1>Nenhum culto na agenda</h1><p class="muted">'+(isAdmin?'Comece montando a escala do mês.':'Assim que a escala for publicada, ela aparece aqui.')+'</p>'+(isAdmin?'<div class="btns" style="justify-content:center"><a class="btn pri" href="#mes">Montar escala</a></div>':'')+'</div>';
+  const t = today();
+  let prox = sorted().filter(c=>(c.data||'9') >= t);
+  if(soMeus) prox = prox.filter(c=>papelDe(c).length);
+  const [h, ...rest] = prox;
+  let o = '<p class="hello">'+(eu?'Bem-vindo de volta,':'Bem-vindo ao')+'</p><h1 class="hname">'+esc(eu || (config&&config.igreja) || 'Ministério de Louvor')+'</h1>';
+  o += eu ? '<div class="chips" style="margin:0 0 16px"><button class="chip'+(soMeus?'':' on')+'" data-meus="0">Todos os cultos</button><button class="chip'+(soMeus?' on':'')+'" data-meus="1">Onde estou escalado</button></div>' : '';
+  if(h){
+    const p = papelDe(h), n = nMus(h);
+    const meu = pessoasDe(h).find(isMe), conf = meu && confirmado(h.id, meu);
+    o += '<div class="hero"><div class="hlabel">Próximo culto · '+esc(titleOf(h))+'</div>'
+      +'<div class="hdate">'+CAL+esc(cap(fmtHero(h.data)))+(h.hora?', '+esc(hm(h.hora)):'')+(h.chegada?' · chegada '+esc(hm(h.chegada)):'')+'</div>'
+      +'<div class="inner"><div class="who2">'+av(h.lider||'?')+'<div><div class="nm">'+esc(h.lider||'Líder a definir')+'</div><div class="rl">Líder de adoração</div></div></div>'
+      +(p.length?'<p class="rl" style="margin:10px 0 0">Você está escalado como <b style="color:var(--acc)">'+esc(p.join(' e '))+'</b></p>':'')
+      +'<div class="btns" style="margin-top:14px">'+(meu&&canMember?(conf?'<button class="btn" data-conf="0" data-cid="'+esc(h.id)+'">✓ Confirmado</button>':'<button class="btn pri" data-conf="1" data-cid="'+esc(h.id)+'">Confirmar</button>'):'')
+      +'<a class="btn'+(meu&&canMember?'':' pri')+'" href="#ver-'+esc(h.id)+'">Ver culto</a></div></div></div>'
+      +'<h2>Escala</h2><div class="card">'+escalaBox(h, false)+'</div>'
+      +'<h2>Repertório</h2><div class="card">'+(n?songRows(h,false):'<p class="muted" style="margin:0">Ainda não publicado. Prazo: '+esc(fmtLong(prazo(h)))+'.</p>')+'</div>';
+  } else o += '<div class="card empty"><p class="muted">'+(soMeus?'Você não está em nenhuma escala futura.':'Sem cultos futuros na agenda.')+'</p></div>';
+  if(rest.length) o += '<h2>Próximos cultos ('+rest.length+')</h2><div class="card list">'+rest.map(cultoRow).join('')+'</div>';
+  if(!soMeus) o += '<div class="btns"><a class="btn" href="#historico">Ver cultos e repertórios anteriores</a></div>';
+  return o;
+}
+function viewCulto(id){
+  const c = cultos.find(x=>x.id===id);
+  if(!c) return '<a class="back" href="#agenda">← Agenda</a><div class="card empty"><h1>Culto não encontrado</h1><p class="muted">Pode ter sido apagado.</p></div>';
+  const meus = pessoasDe(c).filter(isMe), r = R(c), n = nMus(c), pl = safeUrl(r.playlist);
+  const futuro = c.data >= today(), atras = !n && futuro && today() > prazo(c);
+  return '<div class="dhero"><div class="dtop"><a href="#agenda" aria-label="Voltar">←</a><span>'+esc(titleOf(c))+'</span></div>'
+    +'<div class="ddate">'+esc(fmtBig(c.data))+'</div><div class="dtime">'+esc(cap(D(c.data).toLocaleDateString('pt-BR',{weekday:'long'})))+(c.hora?' · '+esc(hm(c.hora)):'')+(c.chegada?' · chegada '+esc(hm(c.chegada)):'')+'</div></div>'
+    +'<div class="dperson">'+av(c.lider||'?','lg')+'<div style="padding-bottom:6px"><div class="nm">'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider).replace('class="lnk"','class="lnk" style="color:inherit"'):'Líder a definir')+'</div><div class="rl">Líder de adoração</div></div></div>'
+    +(c.extra&&tipoOf(c)!=='Especial'?'<div style="margin-top:8px"><span class="tag" style="background:var(--key)">'+esc(c.extra)+'</span></div>':'')
+    +'<h2>Escala</h2><div class="card">'+escalaBox(c, true)
+    +(meus.length&&canMember&&futuro?'<div class="btns">'+(confirmado(c.id,meus[0])?'<button class="btn" data-conf="0">✓ Presença confirmada · desfazer</button>':'<button class="btn pri" data-conf="1">Confirmar minha presença</button>')+'</div>':'')
+    +(!eu?'<p class="sem">Toque no seu perfil, no topo, e escolha seu nome para ver seu lugar destacado e confirmar presença.</p>':'')
+    +'<div class="btns">'+(isAdmin?'<a class="btn" href="#escala-'+esc(c.id)+'">Editar escala</a>':'')+'<button class="btn" data-copy="esc">Copiar escala</button></div></div>'
+    +'<h2>Repertório</h2><div class="card">'
+    +(n?songRows(c,true):'<p class="muted" style="margin:0">'+(futuro?'Ainda não publicado. Prazo do líder: <b>'+esc(cap(fmtLong(prazo(c))))+'</b>.':'Nenhum repertório registrado para este culto.')+'</p>'+(atras?'<p class="warnbox">O prazo já passou.</p>':''))
+    +(n?'<p class="sem">Use − e + para ver o tom transposto só no seu aparelho.</p>':'')
+    +(pl?'<div class="btns"><a class="btn pri" href="'+esc(pl)+'" target="_blank" rel="noopener">▶ Playlist de referência</a></div>':'')
+    +(r.obs?'<p style="white-space:pre-wrap;margin:14px 0 0">'+esc(r.obs)+'</p>':'')
+    +'<div class="btns">'+(canMember?'<a class="btn'+(n?'':' pri')+'" href="#rep-'+esc(c.id)+'">'+(n?'Editar repertório':'Publicar repertório')+'</a>':'')+(n?'<button class="btn" data-copy="rep">Copiar repertório</button>':'')+'</div></div>'
+    +(config&&(config.apoio||[]).length&&n?'<p class="sem">Equipe de apoio que consulta este repertório aqui: '+esc(config.apoio.join(' · '))+'.</p>':'');
+}
+function viewRep(){
+  const d = draft, c = cultos.find(x=>x.id===d.id);
+  const lib = library('').sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  return '<a class="back" href="#ver-'+esc(d.id)+'">← Voltar</a><h1>Repertório</h1><p class="sub">'+esc(c?titleOf(c)+' · '+fmtShort(c.data):'')+'</p>'
+    +(c&&c.lider&&!isNenhum(c.lider)&&songsOf(cultos.filter(x=>slug(x.lider)===slug(c.lider)&&x.id!==c.id)).length?'<details class="box card" style="margin-bottom:12px"><summary>Músicas que '+esc(c.lider.split(' ')[0])+' já usou · toque para adicionar</summary><div class="chips" style="margin-bottom:6px">'
+      +songsOf(cultos.filter(x=>slug(x.lider)===slug(c.lider)&&x.id!==c.id)).sort((x,y)=>y.vezes-x.vezes).map(t=>'<button type="button" class="chip" data-addsong="'+esc(t.nome)+'" data-addtom="'+esc(t.ultimoTom)+'">'+esc(t.nome)+(t.ultimoTom?' · '+esc(t.ultimoTom):'')+'</button>').join('')+'</div></details>':'')
+    +(acervo.length?'<details class="box card" style="margin-bottom:12px" open><summary>Buscar no acervo da igreja ('+acervo.length+' músicas)</summary><input id="rq" type="search" placeholder="Nome, artista ou categoria" aria-label="Buscar no acervo"><div id="rbox" style="margin-top:8px">'+repAcRows('')+'</div></details>':'')
+    +'<form id="rf" class="card" autocomplete="off"><label style="margin-top:0">Músicas e tons</label>'
+    +d.musicas.map((s,i)=>'<div class="erow"><div class="num">'+(i+1)+'</div>'
+      +'<input list="libl" data-s="'+i+'" data-k="nome" value="'+esc(s.nome)+'" placeholder="Nome da música" aria-label="Música '+(i+1)+'">'
+      +'<input list="keyl" data-s="'+i+'" data-k="tom" value="'+esc(s.tom)+'" placeholder="Tom" aria-label="Tom '+(i+1)+'">'
+      +'<div class="ops"><button type="button" class="ico" data-mv="'+i+'" data-d="-1" aria-label="Subir">↑</button><button type="button" class="ico" data-mv="'+i+'" data-d="1" aria-label="Descer">↓</button><button type="button" class="ico" data-rm="'+i+'" aria-label="Remover">✕</button></div>'
+      +'<input class="lk" data-s="'+i+'" data-k="link" value="'+esc(s.link)+'" placeholder="Link do vídeo (opcional, https://…)" aria-label="Link '+(i+1)+'"></div>').join('')
+    +'<div class="btns" style="margin-top:10px"><button type="button" class="btn" id="add">+ Adicionar música</button></div>'
+    +'<label for="fpl">Playlist de referência</label><input id="fpl" data-f="playlist" value="'+esc(d.playlist)+'" placeholder="https://youtube.com/playlist?list=…">'
+    +'<label for="fobs">Observações</label><textarea id="fobs" data-f="obs" style="min-height:80px" placeholder="Ex.: Escape começa só voz e violão">'+esc(d.obs)+'</textarea>'
+    +'<div class="btns"><button class="btn pri" type="submit">Publicar repertório</button></div></form>'
+    +'<datalist id="libl">'+[...new Map([...acervo.map(m=>[norm(m.nome),m.nome]), ...lib.map(x=>[norm(x.nome),x.nome])]).values()].map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
+    +'<datalist id="keyl">'+KEYLIST.map(k=>'<option value="'+esc(k)+'">').join('')+'</datalist>';
+}
+function viewEscalaEdit(){
+  const d = edraft, t = tipoOf(d);
+  const inp = (p, lbl) => '<div><label for="p-'+esc(p.replace(/\W/g,''))+'">'+esc(lbl||p)+'</label><input id="p-'+esc(p.replace(/\W/g,''))+'" list="pesl" data-p="'+esc(p)+'" value="'+esc(p==='lider'?d.lider:(d.escala[p]||''))+'" placeholder="'+(p==='lider'?'Nome':'Nome, ou - se não houver')+'"></div>';
+  return '<a class="back" href="'+(d.isNew?'#mes':'#ver-'+esc(d.id))+'">← Voltar</a><h1>'+(d.isNew?'Novo culto':'Editar escala')+'</h1><p class="sub">Deixe em branco o que ainda não foi definido; use “-” quando a função não terá ninguém.</p>'
+    +'<form id="ef" class="card" autocomplete="off"><label style="margin-top:0">Tipo</label><div class="chips">'
+    +Object.keys(TIPOS).map(k=>'<button type="button" class="chip'+(t===k?' on':'')+'" data-tipo="'+esc(k)+'">'+esc(k)+'</button>').join('')+'</div>'
+    +'<div class="g3"><div><label for="fdt">Data</label><input id="fdt" type="date" data-f="data" value="'+esc(d.data)+'"></div>'
+    +'<div><label for="fh">Culto</label><input id="fh" type="time" data-f="hora" value="'+esc(d.hora)+'"></div>'
+    +'<div><label for="fc">Chegada</label><input id="fc" type="time" data-f="chegada" value="'+esc(d.chegada)+'"></div></div>'
+    +'<label for="fx">'+(t==='Especial'?'Nome do evento':'Destaque (opcional)')+'</label><input id="fx" data-f="extra" value="'+esc(d.extra)+'" placeholder="'+(t==='Especial'?'Ex.: Conferência Avance':'Ex.: Ceia')+'">'
+    +(t==='Especial'?'':'<div class="chips"><button type="button" class="chip" data-extra="Ceia">Ceia</button></div>')
+    +inp('lider','Líder de adoração')
+    +'<h2 style="font-size:16px">Banda</h2><div class="g2">'+BANDA.map(p=>inp(p)).join('')+'</div>'
+    +'<h2 style="font-size:16px">Vocal</h2><div class="g2">'+VOCAL.map(p=>inp(p)).join('')+'</div>'
+    +'<div class="btns"><button class="btn pri" type="submit">Salvar escala</button>'+(d.isNew?'':'<button type="button" class="btn warn" id="del">'+(delArm===d.id?'Toque de novo para apagar o culto':'Apagar culto')+'</button>')+'</div></form>'
+    +'<datalist id="pesl">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>';
+}
+function viewMes(){
+  const doMes = sorted().filter(c=>(c.data||'').startsWith(mesSel));
+  const cont = {};
+  for(const c of doMes) for(const n of pessoasDe(c)){ const k = norm(n); cont[k] = cont[k] || {n, q:0}; cont[k].q++; }
+  const rank = Object.values(cont).sort((a,b)=>b.q-a.q || a.n.localeCompare(b.n,'pt-BR'));
+  const fill = c => POS.filter(p=>!isVago((c.escala||{})[p])).length + (c.lider?1:0);
+  return '<h1>Escala do mês</h1><p class="sub">'+(isAdmin?'Monte aqui a escala; cada culto aparece na agenda de todos na hora.':'Consulte quem está escalado em cada culto.')+'</p>'
+    +'<div class="card"><label for="ms" style="margin-top:0">Mês</label><input id="ms" type="month" value="'+esc(mesSel)+'">'
+    +(isAdmin?'<div class="btns"><button class="btn pri" id="gerar">Criar domingos e quartas do mês</button><a class="btn" href="#escala-novo">+ Culto ou evento</a><a class="btn" href="#importar-escala">Importar PDF ou planilha</a></div>':'')+'</div>'
+    +'<h2>'+esc(mesNome(mesSel))+' · '+doMes.length+' cultos</h2>'
+    +(doMes.length?'<div class="card list">'+doMes.map(c=>'<a class="row" href="#'+(isAdmin?'escala-':'ver-')+esc(c.id)+'">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(c.lider?'Líder: '+c.lider:'Líder a definir')+'</div></div><span class="pill'+(fill(c)<4?' pend':'')+'">'+fill(c)+' nomes</span></a>').join('')+'</div>'
+      +'<div class="btns"><button class="btn" id="copymes">Copiar escala do mês (texto)</button></div>'
+      :'<div class="card empty"><p class="muted">Nenhum culto neste mês ainda.</p></div>')
+    +(rank.length?'<h2>Quantas vezes cada um foi escalado</h2><div class="card" style="padding:6px 14px"><table><tbody>'+rank.map(r=>'<tr><td'+(isMe(r.n)?' style="background:var(--me)"':'')+'>'+esc(r.n)+'</td><td class="n">'+r.q+'</td></tr>').join('')+'</tbody></table></div>':'');
+}
+function libRows(){
+  const q = norm(libQ), l = library(anoSel).filter(s=>!q || norm(s.nome).includes(q)).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  if(!l.length) return '<p class="muted" style="padding:16px;margin:0">'+(q?'Nenhuma música com esse nome neste ano.':'Nenhum repertório registrado neste ano.')+'</p>';
+  return l.map(s=>'<div class="song" style="padding:12px 16px"><div class="num">'+s.vezes+'×</div><div><div class="sname">'+esc(s.nome)+'</div><div class="links"><span class="muted">última vez '+esc(fmtShort(s.ultima))+'</span><a href="'+esc(safeUrl(s.link)||ytSearch(s.nome))+'" target="_blank" rel="noopener">Ouvir</a><a href="'+esc(cifra(s.nome))+'" target="_blank" rel="noopener">Cifra</a></div></div>'+keyBox(s.tom,'')+'</div>').join('');
+}
+function viewHist(){
+  const anos = [...new Set([today().slice(0,4), ...cultos.map(c=>(c.data||'').slice(0,4)).filter(Boolean)])].sort().reverse();
+  const doAno = sorted().filter(c=>(c.data||'').startsWith(anoSel) && c.data <= today()).reverse();
+  const comRep = doAno.filter(c=>nMus(c));
+  const lib = library(anoSel), top = [...lib].sort((a,b)=>b.vezes-a.vezes || a.nome.localeCompare(b.nome,'pt-BR')).slice(0,10);
+  const max = top[0] ? top[0].vezes : 1;
+  const meses = {}; for(const c of doAno){ const m = c.data.slice(0,7); (meses[m] = meses[m] || []).push(c); }
+  return '<h1>Histórico</h1><p class="sub">Todos os cultos e repertórios do ano ficam guardados aqui.</p>'
+    +'<div class="chips" style="margin:0 0 16px">'+anos.map(a=>'<button class="chip'+(a===anoSel?' on':'')+'" data-ano="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>'
+    +'<div class="stats"><div class="stat"><b>'+doAno.length+'</b><span>cultos realizados</span></div><div class="stat"><b>'+comRep.length+'</b><span>com repertório</span></div><div class="stat"><b>'+lib.length+'</b><span>músicas diferentes</span></div></div>'
+    +(top.length?'<h2>Mais tocadas em '+esc(anoSel)+'</h2><div class="card">'+top.map(s=>'<div class="bar"><div><div class="bt">'+esc(s.nome)+(s.tom?' <span class="muted" style="font-weight:500">· '+esc(s.tom)+'</span>':'')+'</div><div class="track"><div class="fill" style="width:'+Math.round(s.vezes/max*100)+'%"></div></div></div><div class="bn">'+s.vezes+'×</div></div>').join('')+'</div>':'')
+    +'<h2>Cultos por mês</h2>'
+    +(Object.keys(meses).length?Object.entries(meses).map(([m,cs],i)=>'<details class="box" style="margin-bottom:10px"'+(i===0?' open':'')+'><summary>'+esc(mesNome(m))+' <span class="muted" style="font-weight:500;margin-left:8px">'+cs.length+' cultos</span></summary><div class="card list">'+cs.map(cultoRow).join('')+'</div></details>').join('')
+      :'<div class="card empty"><p class="muted">Nenhum culto realizado em '+esc(anoSel)+' ainda.</p></div>')
+    +'<h2>Músicas tocadas em '+esc(anoSel)+'</h2><input id="q" type="search" placeholder="Buscar música" value="'+esc(libQ)+'" aria-label="Buscar música"><div class="card list" id="libbox" style="margin-top:12px">'+libRows()+'</div>'
+    +(comRep.length?'<div class="btns"><button class="btn" id="copyano">Copiar todos os repertórios de '+esc(anoSel)+'</button></div>':'');
+}
+/* ---------- Histórico por líder ---------- */
+const slug = n => norm(n).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+function lideres(){
+  const m = {};
+  for(const c of cultos){ if(isVago(c.lider) || isNenhum(c.lider)) continue; const k = slug(c.lider); if(!k) continue;
+    (m[k] = m[k] || {k, nome:c.lider.trim(), cultos:[]}).cultos.push(c); }
+  return Object.values(m).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+}
+function songsOf(cs){
+  const m = {};
+  for(const c of cs) for(const s of (R(c).musicas||[])){
+    const k = norm(s.nome); if(!k) continue;
+    const e = m[k] || (m[k] = {nome:s.nome.trim(), vezes:0, ultima:'', ultimoTom:'', tons:{}, link:''});
+    e.vezes++; if(s.tom) e.tons[s.tom] = (e.tons[s.tom]||0)+1;
+    if((c.data||'') >= e.ultima){ e.ultima = c.data||''; e.ultimoTom = s.tom||e.ultimoTom; if(s.link) e.link = s.link; }
+  }
+  return Object.values(m);
+}
+const tomDoLider = (lider, nome) => { if(!lider) return ''; const s = songsOf(cultos.filter(c=>slug(c.lider)===slug(lider))).find(x=>norm(x.nome)===norm(nome)); return s ? s.ultimoTom : ''; };
+const liderLink = n => '<a class="lnk" href="#lider-'+esc(slug(n))+'">'+esc(n)+'</a>';
+function viewLideres(){
+  const ls = lideres();
+  const meu = eu && ls.find(l=>l.k===slug(eu));
+  const row = l => { const cs = l.cultos.filter(c=>c.data<=today()), comRep = l.cultos.filter(c=>nMus(c)).length, prox = l.cultos.filter(c=>c.data>today()).length;
+    return '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#lider-'+esc(l.k)+'">'+av(l.nome)
+      +'<div><div class="t">'+esc(l.nome)+'</div><div class="d">'+cs.length+(cs.length===1?' culto liderado':' cultos liderados')+(prox?' · '+prox+(prox===1?' próximo':' próximos'):'')+'</div></div><span class="pill">'+comRep+(comRep===1?' repertório':' repertórios')+'</span></a>'; };
+  return '<h1>Líderes de adoração</h1><p class="sub">Cada líder consulta aqui os repertórios que já usou e em quais tons.</p>'
+    +(meu?'<a class="card" style="display:block;text-decoration:none;margin-bottom:16px;border-color:var(--acc)" href="#lider-'+esc(meu.k)+'"><span class="tag" style="background:var(--acc)">Você</span><div style="font-weight:800;font-size:19px">Meu histórico como líder</div><div class="muted">'+nMusTotal(meu)+(nMusTotal(meu)===1?' música registrada':' músicas registradas')+' · ver tons usados →</div></a>':'')
+    +(ls.length?'<div class="card list">'+ls.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Nenhum líder na escala ainda.</p></div>');
+}
+/* ---------- Acervo de músicas ---------- */
+const ACF = [['nome','Música'],['artista','Artista / ministério'],['tom','Tom original'],['categoria','Classe (Louvor, Testemunho, Oração…)'],['andamento','Andamento (Rápida, Média, Lenta)'],['idade','Idade (Nova, Antiga…)'],['tema','Tema'],['lideres','Líderes que já ministram (separe por vírgula)'],['link','Link de referência (https://…)'],['cifra','Link da cifra (https://…)'],['obs','Observações']];
+const acId = m => { const a = slug(m.nome); return a ? ('m-'+a+(m.artista&&slug(m.artista)?'--'+slug(m.artista):'')).slice(0,150).replace(/-+$/,'') : newId(); };
+const base = n => norm(n).replace(/\s*\(.*$/,'').trim();
+const acFind = nome => acervo.find(m=>norm(m.nome)===norm(nome)) || acervo.find(m=>base(m.nome)===base(nome));
+function musicaBody(m){
+  const lid = Array.isArray(m.lideres) ? m.lideres : String(m.lideres||'').split(/[,;]/);
+  const b = {nome:String(m.nome||'').trim(), artista:String(m.artista||'').trim(), tom:String(m.tom||'').trim(), categoria:String(m.categoria||'').trim(), andamento:String(m.andamento||'').trim(), idade:String(m.idade||'').trim(), tema:String(m.tema||'').trim(), lideres:lid.map(x=>String(x).trim()).filter(Boolean), num:m.num||0, link:safeUrl(m.link), cifra:safeUrl(m.cifra), obs:String(m.obs||'').trim(), atualizado:Date.now()};
+  return b;
+}
+async function saveMusica(id, m){ await db.collection('acervo').doc(id).set(musicaBody(m)); }
+async function delMusica(id){ await db.collection('acervo').doc(id).delete(); }
+const lidList = m => Array.isArray(m.lideres) ? m.lideres : [];
+const lidTxt = m => lidList(m).join(', ');
+function acSearch(q, f){
+  q = norm(q); f = f || {};
+  return acervo.filter(m=>(!f.cat || m.categoria===f.cat) && (!f.and || m.andamento===f.and) && (!f.lid || lidList(m).some(x=>norm(x)===norm(f.lid)))
+    && (!q || norm([m.nome,m.artista,m.categoria,m.tema,lidTxt(m)].join(' ')).includes(q))).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+}
+function acRows(){
+  const l = acSearch(acQ, {cat:acCat, and:acAnd, lid:acLid}), hist = library('');
+  if(!acervo.length) return '<p class="muted" style="padding:16px;margin:0">O acervo ainda está vazio.'+(isAdmin?' Importe a planilha abaixo ou adicione músicas uma a uma.':'')+'</p>';
+  if(!l.length) return '<p class="muted" style="padding:16px;margin:0">Nenhuma música encontrada.</p>';
+  return l.slice(0,150).map(m=>{ const h = hist.find(x=>norm(x.nome)===norm(m.nome)) || hist.find(x=>base(x.nome)===base(m.nome));
+    return '<div class="lsong"><div><div class="sname">'+esc(m.nome)+'</div><div class="mini">'+[m.artista, m.categoria, m.andamento, m.idade, m.tema&&m.tema!==m.categoria?'tema '+m.tema:''].filter(Boolean).map(esc).join(' · ')+'</div>'
+      +(lidList(m).length||h?'<div class="mini">'+(lidList(m).length?'Ministram: '+esc(lidTxt(m)):'')+(h?(lidList(m).length?' · ':'')+'tocada '+h.vezes+'× no app'+(h.tom?' (mais em <b>'+esc(h.tom)+'</b>)':''):'')+'</div>':'')
+      +'<div class="links"><a href="'+esc(safeUrl(m.link)||ytSearch(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Ouvir</a><a href="'+esc(safeUrl(m.cifra)||cifra(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Cifra</a>'+(isAdmin?'<a href="#musica-'+esc(m.id)+'">Editar</a>':'')+'</div>'
+      +(m.obs?'<div class="mini">'+esc(m.obs)+'</div>':'')+'</div><div class="tons">'+(m.tom?'<span class="ton" title="'+esc(keyName(m.tom))+'">'+esc(m.tom)+'</span>':'')+'</div></div>'; }).join('')
+    + (l.length>150?'<p class="muted" style="padding:12px 16px;margin:0">Mostrando 150 de '+l.length+'. Refine a busca.</p>':'');
+}
+function repAcRows(q){
+  const c = draft && cultos.find(x=>x.id===draft.id);
+  const fn = c && c.lider ? norm(c.lider.split(' ')[0]) : '';
+  const mine = m => fn && lidList(m).some(x=>norm(x)===fn);
+  const l = acSearch(q).sort((a,b)=>(mine(b)?1:0)-(mine(a)?1:0)).slice(0, q ? 25 : 8);
+  if(!l.length) return '<p class="muted" style="margin:6px 0">Nenhuma música encontrada.</p>';
+  return l.map(m=>{ const t = (c && tomDoLider(c.lider, m.nome)) || m.tom || '';
+    return '<div class="lsong" style="padding:9px 0"><div><div style="font-weight:600">'+esc(m.nome)+'</div><div class="mini">'+[mine(m)?'★ '+c.lider.split(' ')[0]+' já ministra':'', m.categoria, m.andamento].filter(Boolean).map(esc).join(' · ')+'</div></div>'
+      +'<button type="button" class="btn" style="min-height:40px;padding:6px 12px" data-addsong="'+esc(m.nome)+'" data-addtom="'+esc(t)+'" data-addlink="'+esc(safeUrl(m.link))+'">+ '+(t?esc(t):'Adicionar')+'</button></div>'; }).join('')
+    + (!q && acervo.length>8 ? '<p class="sem">Digite para buscar entre as '+acervo.length+' músicas.</p>' : '');
+}
+function viewAcervo(){
+  const uniq = f => [...new Set(acervo.flatMap(f).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const cats = uniq(m=>[m.categoria]), ands = ['Rápida','Média','Lenta'].filter(a=>acervo.some(m=>m.andamento===a)), lids = uniq(m=>lidList(m));
+  const chipRow = (lbl, attr, cur, vals) => vals.length ? '<div class="chips" style="align-items:center"><span class="muted" style="font-size:13px;font-weight:600;width:84px">'+lbl+'</span><button class="chip'+(cur?'':' on')+'" data-'+attr+'="">Todas</button>'+vals.map(v=>'<button class="chip'+(cur===v?' on':'')+'" data-'+attr+'="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>' : '';
+  const NOMES = Object.fromEntries(ACF);
+  return '<h1>Músicas</h1><p class="sub">Acervo da igreja: '+acervo.length+' músicas para consultar e usar na montagem dos repertórios.</p>'
+    +'<input id="acq" type="search" placeholder="Buscar por música, artista ou categoria" value="'+esc(acQ)+'" aria-label="Buscar no acervo">'
+    +chipRow('Classe','accat',acCat,cats)+chipRow('Andamento','acand',acAnd,ands)+chipRow('Ministrada por','aclid',acLid,lids)
+    +'<div class="card list" id="acbox" style="margin-top:12px">'+acRows()+'</div>'
+    +(isAdmin?'<div class="btns"><a class="btn pri" href="#musica-nova">+ Adicionar música</a><a class="btn" href="#importar-musicas">Importar planilha</a></div>':'');
+}
+function viewMusicaEdit(){
+  const m = mdraft;
+  return '<a class="back" href="#musicas">← Músicas</a><h1>'+(m.isNew?'Nova música':'Editar música')+'</h1>'
+    +'<form id="mf" class="card" autocomplete="off">'+ACF.map(([k,l],i)=>'<label for="mf-'+k+'"'+(i?'':' style="margin-top:0"')+'>'+esc(l)+'</label>'+(k==='obs'?'<textarea id="mf-'+k+'" data-m="'+k+'" style="min-height:80px">'+esc(m[k]||'')+'</textarea>':'<input id="mf-'+k+'" data-m="'+k+'"'+(k==='tom'?' list="keyl"':'')+' value="'+esc(m[k]||'')+'">')).join('')
+    +'<div class="btns"><button class="btn pri" type="submit">Salvar</button>'+(m.isNew?'':'<button type="button" class="btn warn" id="mdel">'+(delArm===m.id?'Toque de novo para remover':'Remover do acervo')+'</button>')+'</div></form>'
+    +'<datalist id="keyl">'+KEYLIST.map(k=>'<option value="'+esc(k)+'">').join('')+'</datalist>';
+}
+const nMusTotal = l => l.cultos.reduce((a,c)=>a+nMus(c),0);
+function viewLider(k){
+  const l = lideres().find(x=>x.k===k);
+  if(!l) return '<a class="back" href="#lideres">← Líderes</a><div class="card empty"><h1>Líder não encontrado</h1></div>';
+  const anos = [...new Set(l.cultos.map(c=>(c.data||'').slice(0,4)).filter(Boolean))].sort().reverse();
+  if(ldAno !== 'tudo' && !anos.includes(ldAno)) ldAno = 'tudo';
+  const cs = l.cultos.filter(c=>ldAno==='tudo' || (c.data||'').startsWith(ldAno)).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  const songs = songsOf(cs), comRep = cs.filter(c=>nMus(c));
+  const q = norm(ldQ), lista = songs.filter(s=>!q || norm(s.nome).includes(q)).sort((a,b)=>b.vezes-a.vezes || a.nome.localeCompare(b.nome,'pt-BR'));
+  const songsHtml = lista.length ? lista.map(s=>'<div class="lsong"><div><div class="sname">'+esc(s.nome)+'</div><div class="mini">'+s.vezes+'× · última em '+esc(fmtShort(s.ultima))+(s.ultimoTom?' no tom <b>'+esc(s.ultimoTom)+'</b>':'')+' · <a class="lnk" href="'+esc(safeUrl(s.link)||ytSearch(s.nome))+'" target="_blank" rel="noopener">Ouvir</a></div></div>'
+      +'<div class="tons">'+(Object.keys(s.tons).length?Object.entries(s.tons).sort((a,b)=>b[1]-a[1]).map(([t,n])=>'<span class="ton" title="'+esc(keyName(t))+'">'+esc(t)+(n>1?'<small>×'+n+'</small>':'')+'</span>').join(''):'<span class="muted">sem tom</span>')+'</div></div>').join('')
+    : '<p class="muted" style="padding:16px;margin:0">'+(q?'Nenhuma música com esse nome.':'Nenhum repertório registrado neste período.')+'</p>';
+  return '<a class="back" href="#lideres">← Líderes</a><h1>'+esc(l.nome)+'</h1><p class="sub">Histórico como líder de adoração'+(isMe(l.nome)?' · é você':'')+'</p>'
+    +'<div class="chips" style="margin:0 0 16px"><button class="chip'+(ldAno==='tudo'?' on':'')+'" data-ldano="tudo">Todos os anos</button>'+anos.map(a=>'<button class="chip'+(a===ldAno?' on':'')+'" data-ldano="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>'
+    +'<div class="stats"><div class="stat"><b>'+cs.filter(c=>c.data<=today()).length+'</b><span>cultos liderados</span></div><div class="stat"><b>'+comRep.length+'</b><span>repertórios</span></div><div class="stat"><b>'+songs.length+'</b><span>músicas diferentes</span></div></div>'
+    +'<h2>Músicas e tons usados</h2><input id="ldq" type="search" placeholder="Buscar música" value="'+esc(ldQ)+'" aria-label="Buscar música do líder"><div class="card list" id="ldbox" style="margin-top:12px">'+songsHtml+'</div>'
+    +'<h2>Repertórios por culto</h2>'
+    +(cs.length?'<div class="card list">'+cs.map(c=>'<a class="row" href="#ver-'+esc(c.id)+'">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+' <span class="muted" style="font-weight:500">· '+esc(fmtShort(c.data))+(c.data>today()?' · próximo':'')+'</span></div><div class="d">'+(nMus(c)?R(c).musicas.map(s=>esc(s.nome)+(s.tom?' <b style="color:var(--key)">'+esc(s.tom)+'</b>':'')).join(' · '):'sem repertório registrado')+'</div></div><span></span></a>').join('')+'</div>':'')
+    +(comRep.length?'<div class="btns"><button class="btn" id="copylider">Copiar meus repertórios</button></div>':'');
+}
+const CFGF = [['horarios','Horários'],['prazos','Envio do repertório'],['apoio','Equipe de apoio que consulta o repertório'],['recs','Recomendações gerais']];
+function viewAvisos(){
+  const cf = config || {};
+  if(cfgDraft) return '<a class="back" href="#avisos" id="cfgx">← Cancelar</a><h1>Editar avisos</h1><form id="cf" class="card"><label for="cf-igreja" style="margin-top:0">Nome do ministério</label><input id="cf-igreja" data-c="igreja" value="'+esc(cfgDraft.igreja||'')+'">'
+    +CFGF.map(([k,l])=>'<label for="cf-'+k+'">'+esc(l)+' · um item por linha</label><textarea id="cf-'+k+'" data-c="'+k+'">'+esc((cfgDraft[k]||[]).join('\n'))+'</textarea>').join('')
+    +'<div class="btns"><button class="btn pri" type="submit">Salvar avisos</button></div></form>';
+  const has = CFGF.some(([k])=>(cf[k]||[]).length);
+  return '<h1>Avisos</h1><p class="sub">Combinados do ministério, sempre à mão.</p>'
+    +(has?CFGF.filter(([k])=>(cf[k]||[]).length).map(([k,l])=>'<h2>'+esc(l)+'</h2><div class="card"><ul class="avisos">'+cf[k].map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join(''):'<div class="card empty"><p class="muted">Nenhum aviso cadastrado.</p></div>')
+    +(isAdmin?'<div class="btns"><button class="btn" id="cfged">Editar avisos</button></div>':'')
+    +'<h2>Quem pode fazer o quê</h2><div class="card" style="padding:6px 14px"><table><tbody>'
+    +'<tr><td><b>Escalador</b></td><td>Monta e altera a escala, importa arquivos, cuida das músicas, dos avisos e de quem tem acesso</td></tr>'
+    +'<tr><td><b>Integrante</b></td><td>Confirma presença e publica o repertório quando for líder</td></tr>'
+    +'<tr><td><b>Consulta</b></td><td>Vê escala, repertórios, histórico e avisos (som, projeção, LIBRAS…)</td></tr>'
+    +'</tbody></table></div>';
+}
+
+/* ---------- Login, acesso e conta ---------- */
+const ICO = {
+  users:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.4.3 4.2 2 4.9 4.9"/></svg>',
+  up:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
+  down:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
+  gear:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
+const icoBox = k => '<span class="avt" style="background:var(--accsoft);color:var(--acc)">'+ICO[k]+'</span>';
+const PAPEIS = {escalador:'Escalador', integrante:'Integrante', consulta:'Consulta'};
+function viewLogin(){
+  return '<div class="card empty" style="margin-top:20px"><h1>Entrar</h1><p class="muted">Use sua conta Google para ver a escala e os repertórios.</p>'
+    +'<div class="btns" style="justify-content:center"><button class="btn pri" id="entrar">Entrar com Google</button></div>'
+    +'<p class="sem">Primeiro acesso? Depois de entrar, peça ao responsável pela escala para liberar seu acesso.</p></div>';
+}
+function viewPendente(){
+  return '<div class="card empty" style="margin-top:20px"><h1>Acesso aguardando liberação</h1><p class="muted">Você entrou como <b>'+esc(authUser&&authUser.email)+'</b>. Seu pedido já foi enviado; assim que o responsável pela escala liberar, esta tela muda sozinha.</p>'
+    +'<div class="btns" style="justify-content:center"><button class="btn" id="sair">Sair</button></div></div>';
+}
+function viewConta(){
+  const ps = pessoas();
+  return '<h1>Minha conta</h1>'
+    +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+av(eu||(authUser&&authUser.displayName)||'?')+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
+    +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
+    +(authUser?'<div class="btns"><button class="btn" id="sair">Sair</button></div>':'')+'</div>'
+    +(isAdmin?'<h2>Administração</h2><div class="card list">'
+      +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
+      +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
+      +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill">›</span></a></div>':'')
+    +'<h2>Quem sou eu na escala?</h2><p class="sub">Escolha seu nome para o app destacar seus cultos e funções'+(membro&&membro.nome?' (padrão: '+esc(membro.nome)+')':'')+'.</p>'
+    +'<input id="euq" type="search" placeholder="Buscar seu nome" aria-label="Buscar seu nome"><div class="pick" id="pick">'+ps.map(n=>'<button data-eu="'+esc(n)+'"'+(isMe(n)?' style="border:2px solid var(--acc)"':'')+'>'+esc(n)+'</button>').join('')+'</div>'
+    +'<div class="btns"><button class="btn" data-eu="">'+(eu?'Não estou na escala':'Só quero consultar')+'</button></div>'
+    +'<h2>Novidades</h2><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
+}
+function viewMembros(){
+  const nomes = pessoas();
+  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+av(m.nome||m.id)+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+'</div></div></div>'
+    +'<div style="display:flex;gap:6px;align-items:center"><select data-papel="'+esc(m.id)+'" aria-label="Perfil de '+esc(m.nome||m.id)+'" style="min-height:40px;width:auto">'+Object.keys(PAPEIS).map(p=>'<option value="'+p+'"'+(m.papel===p?' selected':'')+'>'+PAPEIS[p]+'</option>').join('')+'</select>'
+    +(authUser&&m.id===authUser.email.toLowerCase()?'':'<button class="ico" data-rmembro="'+esc(m.id)+'" aria-label="Remover">'+(delArm==='m:'+m.id?'?':'✕')+'</button>')+'</div></div>';
+  return '<a class="back" href="#conta">← Minha conta</a><h1>Membros e acessos</h1><p class="sub">Cada pessoa entra com a conta Google. O e-mail cadastrado aqui define o que ela pode fazer.</p>'
+    +(pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
+    +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
+    +'<div><label for="mb-nome" style="margin-top:0">Nome como aparece na escala</label><input id="mb-nome" list="pesl2" placeholder="Ex.: Maria Souza"></div></div>'
+    +'<label>Perfil</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
+    +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+nomes.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
+    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem está na lista abaixo vê o app.</p></div>'
+    +'<h2>Membros ('+membros.length+')</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>';
+}
+
+/* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
+const LIBS = {xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', pdf:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', pdfWorker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js', zip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'};
+const carregados = {};
+function carregarScript(url){ return carregados[url] || (carregados[url] = new Promise((ok, erro)=>{ const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = ()=>{ delete carregados[url]; erro(new Error('Não consegui baixar o leitor de arquivos. Verifique a internet.')); }; document.head.appendChild(s); })); }
+async function lerArquivo(file){
+  const nome = file.name.toLowerCase();
+  if(nome.endsWith('.pdf')){
+    await carregarScript(LIBS.pdf); window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIBS.pdfWorker;
+    const pdf = await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+    const pages = [];
+    for(let i = 1; i <= pdf.numPages; i++){ const p = await pdf.getPage(i); const vp = p.getViewport({scale:1}); const tc = await p.getTextContent();
+      pages.push({width:vp.width, items:tc.items.map(t=>({str:t.str, x:t.transform[4], y:t.transform[5]}))}); }
+    return {tipo:'pdf', linhas:Importadores.pdfParaLinhas(pages)};
+  }
+  if(/\.(xlsx|xls|ods|csv)$/.test(nome)){
+    await carregarScript(LIBS.xlsx);
+    const wb = window.XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
+    const folhas = wb.SheetNames.map(n=>window.XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}));
+    return {tipo:'planilha', folhas};
+  }
+  if(nome.endsWith('.zip')){ // iPhone exporta a conversa do WhatsApp como .zip com _chat.txt
+    await carregarScript(LIBS.zip);
+    const z = await window.JSZip.loadAsync(await file.arrayBuffer());
+    const txt = Object.values(z.files).find(f=>!f.dir && /\.txt$/i.test(f.name));
+    if(!txt) throw new Error('Não encontrei o texto da conversa dentro do .zip.');
+    return {tipo:'texto', texto:await txt.async('string')};
+  }
+  if(nome.endsWith('.json')) return {tipo:'json', json:JSON.parse(await file.text())};
+  return {tipo:'texto', texto:await file.text()};
+}
+const ABAS_IMP = [['escala','Escala'],['musicas','Músicas'],['legado','Carga inicial'],['backup','Backup']];
+function acharCulto(data, tipo, extra){
+  const doDia = cultos.filter(c=>c.data===data);
+  if(tipo === 'Especial') return doDia.find(c=>tipoOf(c)==='Especial' && (!extra || norm(c.extra)===norm(extra))) || doDia.find(c=>tipoOf(c)==='Especial');
+  return doDia.find(c=>tipoOf(c)===tipo);
+}
+function prepararEscala(lista){
+  return lista.map(c => { const ex = acharCulto(c.data, c.tipo, c.extra); return {...c, id: ex ? ex.id : c.id, existe: !!ex}; });
+}
+function prepararReps(lista){
+  return lista.map(r => {
+    let c = acharCulto(r.data, r.tipo, r.extra);
+    if(!c && !r.dataExplicita){ // mensagem sem data: procura o culto desse tipo mais próximo
+      c = cultos.filter(x=>tipoOf(x)===r.tipo && x.data>=r.dataMensagem).sort((a,b)=>a.data.localeCompare(b.data))[0];
+    }
+    return {...r, culto: c || null, substitui: !!(c && reps[c.id] && (reps[c.id].musicas||[]).length)};
+  });
+}
+function viewImportar(aba){
+  const d = imp.dados;
+  const cab = '<a class="back" href="#conta">← Minha conta</a><h1>Importar dados</h1><p class="sub">Envie o arquivo como vocês já fazem hoje; o app mostra uma prévia antes de gravar.</p>'
+    +'<div class="chips" style="margin:0 0 16px">'+ABAS_IMP.map(([k,l])=>'<a class="chip'+(aba===k?' on':'')+'" href="#importar-'+k+'" style="text-decoration:none;display:inline-flex;align-items:center">'+l+'</a>').join('')+'</div>';
+  const arquivo = (aceita, dica) => '<label class="btn pri" style="cursor:pointer"><input type="file" id="impfile" accept="'+aceita+'" hidden>Escolher arquivo</label><span class="muted" style="font-size:14px;align-self:center">'+esc(imp.arquivo||dica)+'</span>';
+  const erro = imp.erro ? '<p class="warnbox">'+esc(imp.erro)+'</p>' : '';
+  let corpo = '';
+  if(aba === 'escala'){
+    corpo = '<div class="card"><p style="margin-top:0"><b>PDF da escala</b> no formato que vocês já usam (ex.: "ESCALA NOVEMBRO 2026"), ou a <b>planilha modelo</b>. Cultos que já existem são atualizados; o repertório deles é mantido.</p>'
+      +'<div class="btns">'+arquivo('.pdf,.xlsx,.xls,.ods,.csv','PDF, Excel ou CSV')+'</div><p class="sem"><a class="lnk" href="modelos/modelo_escala.xlsx" download>Baixar planilha modelo da escala</a></p>'+erro+'</div>';
+    if(d && d.cultos){
+      const novos = d.cultos.filter(c=>!c.existe).length;
+      corpo += '<h2>Prévia: '+d.cultos.length+' cultos ('+novos+' novos, '+(d.cultos.length-novos)+' atualizados)</h2><div class="card list">'+d.cultos.map(c=>'<div class="row" style="cursor:default">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(c.lider?'Líder: '+c.lider:'Líder a definir')+' · '+POS.filter(p=>c.escala[p]&&c.escala[p]!=='-').length+' funções</div></div><span class="pill'+(c.existe?'':' mine')+'">'+(c.existe?'atualiza':'novo')+'</span></div>').join('')+'</div>'
+        +(d.avisos&&Object.values(d.avisos).some(a=>a.length)?'<div class="card" style="margin-top:12px"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="optAvisos" style="width:22px;min-height:22px"'+(imp.opcoes.avisos?' checked':'')+'> Atualizar também os Avisos (horários, prazos, equipe de apoio, recomendações) com o texto do PDF</label></div>':'')
+        +(d.ignoradas&&d.ignoradas.length&&d.tipo!=='pdf'?'<details class="box" style="margin-top:10px"><summary>'+d.ignoradas.length+' linhas não reconhecidas</summary><div class="card"><ul class="avisos">'+d.ignoradas.slice(0,30).map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul></div></details>':'')
+        +'<div class="btns"><button class="btn pri" id="impconfirma">Gravar '+d.cultos.length+' cultos</button><button class="btn" id="impcancela">Cancelar</button></div>';
+    }
+  }
+  if(aba === 'legado'){
+    corpo = '<div class="card"><p style="margin-top:0"><b>Carga inicial do histórico antigo — feita uma única vez.</b> Traz os repertórios que hoje estão no grupo do WhatsApp para o histórico de cada líder. Envie o arquivo .txt de “Exportar conversa” do grupo (sem mídia) ou cole as mensagens abaixo. Também aceita a planilha modelo de repertórios. Depois disso, os repertórios passam a ser publicados só pelo app.</p>'
+      +'<textarea id="imptexto" placeholder="*Repertório Dom Noite*&#10;29-NOV-26&#10;&#10;1. Este é o Dia - D&#10;2. Escape - B"></textarea>'
+      +'<div class="btns"><button class="btn" id="imptextook">Ler texto colado</button>'+arquivo('.txt,.xlsx,.xls,.ods,.csv,.zip','.txt do WhatsApp ou planilha')+'</div><p class="sem"><a class="lnk" href="modelos/modelo_repertorios.xlsx" download>Baixar planilha modelo de repertórios</a></p>'+erro+'</div>';
+    if(d && d.repertorios){
+      const ok = d.repertorios.filter(r=>r.culto || imp.opcoes.criar);
+      corpo += '<h2>Prévia: '+d.repertorios.length+' repertórios</h2><div class="card list">'+d.repertorios.map(r=>{ const c = r.culto || {data:r.data, tipo:r.tipo, extra:r.extra};
+          return '<div class="row" style="cursor:default">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+' · '+esc(fmtShort(r.data))+'</div><div class="d">'+r.musicas.map(m=>esc(m.nome)+(m.tom?' <b style="color:var(--key)">'+esc(m.tom)+'</b>':'')).join(' · ')+'</div>'+(r.remetente?'<div class="d">enviado por '+esc(r.remetente)+'</div>':'')+'</div><span class="pill'+(r.culto?(r.substitui?' pend':''):' mine')+'">'+(r.culto?(r.substitui?'substitui':'ok'):'culto novo')+'</span></div>'; }).join('')+'</div>'
+        +(d.repertorios.some(r=>!r.culto)?'<div class="card" style="margin-top:12px"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="optCriar" style="width:22px;min-height:22px"'+(imp.opcoes.criar?' checked':'')+'> Criar o culto quando ele ainda não existir na agenda (usa quem enviou como líder)</label></div>':'')
+        +'<div class="btns"><button class="btn pri" id="impconfirma">Gravar '+ok.length+' repertórios</button><button class="btn" id="impcancela">Cancelar</button></div>';
+    }
+  }
+  if(aba === 'musicas'){
+    corpo = '<div class="card"><p style="margin-top:0"><b>Planilha de músicas</b> da igreja (colunas como Título, Tom, Andamento, Idade, Classe, Tema, Link e uma coluna “x” para cada líder). Também dá para colar as colunas copiadas do Excel. Músicas que já existem são atualizadas.</p>'
+      +'<textarea id="imptexto" placeholder="Título&#9;Andamento&#9;Tom&#10;A Bênção&#9;Média&#9;A"></textarea>'
+      +'<div class="btns"><button class="btn" id="imptextook">Ler texto colado</button>'+arquivo('.xlsx,.xls,.ods,.csv','Excel ou CSV')+'</div><p class="sem"><a class="lnk" href="modelos/modelo_musicas.xlsx" download>Baixar planilha modelo de músicas</a></p>'+erro+'</div>';
+    if(d && d.musicas){
+      const novas = d.musicas.filter(m=>!acervo.some(a=>a.id===acId(m))).length;
+      corpo += '<h2>Prévia: '+d.musicas.length+' músicas ('+novas+' novas)</h2><p class="sub">Colunas reconhecidas: '+esc(d.colunas.join(', '))+'</p><div class="card list">'+d.musicas.slice(0,40).map(m=>'<div class="lsong"><div><div class="sname">'+esc(m.nome)+'</div><div class="mini">'+[m.artista,m.categoria,m.andamento,(m.lideres||[]).join(', ')].filter(Boolean).map(esc).join(' · ')+'</div></div><div class="tons">'+(m.tom?'<span class="ton">'+esc(m.tom)+'</span>':'')+'</div></div>').join('')+(d.musicas.length>40?'<p class="muted" style="padding:12px 16px;margin:0">e mais '+(d.musicas.length-40)+'…</p>':'')+'</div>'
+        +'<div class="btns"><button class="btn pri" id="impconfirma">Gravar '+d.musicas.length+' músicas</button><button class="btn" id="impcancela">Cancelar</button></div>';
+    }
+  }
+  if(aba === 'backup'){
+    corpo = '<div class="card"><p style="margin-top:0"><b>Baixar backup:</b> um arquivo com tudo (cultos, repertórios, músicas, avisos e membros). Guarde um por mês.</p><div class="btns"><button class="btn pri" id="exportar">Baixar backup (.json)</button></div></div>'
+      +'<div class="card" style="margin-top:12px"><p style="margin-top:0"><b>Restaurar backup ou dados iniciais:</b> grava o conteúdo do arquivo por cima do que existe com o mesmo identificador.</p><div class="btns">'+arquivo('.json','arquivo .json')+'</div>'+erro+'</div>';
+    if(d && d.backup){
+      const b = d.backup;
+      corpo += '<h2>Prévia do backup</h2><div class="card"><ul class="avisos"><li>'+(b.cultos||[]).length+' cultos</li><li>'+Object.keys(b.repertorios||{}).length+' repertórios</li><li>'+(b.acervo||[]).length+' músicas</li><li>'+(b.config?'avisos':'sem avisos')+'</li><li>'+(b.membros||[]).length+' membros</li></ul>'
+        +((b.membros||[]).length?'<label style="display:flex;gap:10px;align-items:center;margin:10px 0 0;font-weight:500"><input type="checkbox" id="optMembros" style="width:22px;min-height:22px"'+(imp.opcoes.membros?' checked':'')+'> Restaurar também a lista de membros e perfis</label>':'')+'</div>'
+        +'<div class="btns"><button class="btn pri" id="impconfirma">Restaurar</button><button class="btn" id="impcancela">Cancelar</button></div>';
+    }
+  }
+  return cab + corpo;
+}
+async function processarArquivo(file){
+  imp.arquivo = file.name; imp.erro = ''; imp.dados = null; render();
+  try{
+    const f = await lerArquivo(file), aba = imp.aba;
+    if(aba === 'escala'){
+      const r = f.tipo === 'pdf' ? Importadores.lerEscalaLinhas(f.linhas, {ano:+mesSel.slice(0,4)}) : f.tipo === 'planilha' ? Importadores.lerEscalaPlanilha(f.folhas.find(x=>x.length)||[], {ano:+mesSel.slice(0,4)}) : {cultos:[]};
+      if(!r.cultos.length) throw new Error('Não encontrei cultos nesse arquivo. Confira se é o PDF da escala ou a planilha modelo.');
+      imp.dados = {tipo:f.tipo, cultos:prepararEscala(r.cultos), avisos:r.avisos, ignoradas:r.ignoradas};
+    } else if(aba === 'legado'){
+      const r = f.tipo === 'planilha' ? Importadores.lerRepertoriosPlanilha(f.folhas.find(x=>x.length)||[]).repertorios : f.tipo === 'texto' ? Importadores.lerWhatsApp(f.texto) : [];
+      if(!r.length) throw new Error('Não encontrei repertórios. No WhatsApp, a mensagem precisa ter a palavra “Repertório” e as músicas numeradas.');
+      imp.dados = {repertorios:prepararReps(r)};
+    } else if(aba === 'musicas'){
+      const linhas = f.tipo === 'planilha' ? (f.folhas.find(x=>x.length)||[]) : Importadores.textoParaLinhas(f.texto||'');
+      const r = Importadores.lerAcervo(linhas);
+      if(!r.musicas.length) throw new Error('Não encontrei músicas. A planilha precisa de uma coluna “Título” ou “Música”.');
+      imp.dados = r;
+    } else if(aba === 'backup'){
+      if(f.tipo !== 'json' || !f.json || f.json.app !== 'escala-louvor') throw new Error('Esse arquivo não é um backup deste app.');
+      imp.dados = {backup:f.json};
+    }
+  }catch(e){ imp.erro = e.message || 'Não consegui ler o arquivo.'; }
+  render();
+}
+async function confirmarImportacao(btn){
+  const d = imp.dados; if(!d) return;
+  const ops = [], prog = (a,t)=>{ btn.textContent = 'Gravando… '+a+' de '+t; };
+  if(d.cultos){
+    for(const c of d.cultos) ops.push({path:'cultos/'+c.id, data:cultoBody(c)});
+    if(imp.opcoes.avisos && d.avisos && Object.values(d.avisos).some(a=>a.length)){ const cf = {...(config||{})}; for(const k of ['horarios','prazos','apoio','recs']) if(d.avisos[k].length) cf[k] = d.avisos[k]; ops.push({path:'config/geral', data:cf}); }
+  }
+  if(d.repertorios){
+    for(const r of d.repertorios){
+      let c = r.culto;
+      if(!c){ if(!imp.opcoes.criar) continue; const T = TIPOS[r.tipo] || TIPOS.Especial;
+        c = {id:Importadores.idCulto(r.data, r.tipo, r.extra), tipo:r.tipo, extra:r.extra, data:r.data, hora:T.hora, chegada:T.chegada, lider:r.lider||r.remetente||'', escala:{}};
+        ops.push({path:'cultos/'+c.id, data:cultoBody(c)}); }
+      else if(r.lider && !c.lider){ c = {...c, lider:r.lider}; ops.push({path:'cultos/'+c.id, data:cultoBody(c)}); }
+      ops.push({path:'repertorios/'+c.id, data:repBody(r, c)});
+    }
+  }
+  if(d.musicas){
+    for(const m of d.musicas){ const id = acId(m), old = acervo.find(x=>x.id===id) || {}; const novo = {...old}; for(const k in m) if(m[k] && (!Array.isArray(m[k]) || m[k].length)) novo[k] = m[k]; ops.push({path:'acervo/'+id, data:musicaBody(novo)}); }
+  }
+  if(d.backup){
+    const b = d.backup;
+    for(const c of b.cultos||[]){ const {id, ...x} = c; ops.push({path:'cultos/'+id, data:x}); }
+    for(const [id, r] of Object.entries(b.repertorios||{})) ops.push({path:'repertorios/'+id, data:r});
+    for(const m of b.acervo||[]){ const {id, ...x} = m; ops.push({path:'acervo/'+id, data:x}); }
+    if(b.config) ops.push({path:'config/geral', data:b.config});
+    if(imp.opcoes.membros) for(const m of b.membros||[]){ const {id, ...x} = m; ops.push({path:'membros/'+id, data:x}); }
+  }
+  if(!ops.length){ toast('Nada para gravar'); return; }
+  impBusy = true; btn.disabled = true;
+  const ok = await guarded(()=>gravarLote(ops, prog), ops.length+' registros gravados');
+  impBusy = false;
+  if(ok){ imp.dados = null; imp.arquivo = ''; location.hash = d.cultos ? 'mes' : d.repertorios ? 'lideres' : d.musicas ? 'musicas' : 'agenda'; }
+  else render();
+}
+function baixarArquivo(nome, conteudo, tipo){
+  const url = URL.createObjectURL(new Blob([conteudo], {type:tipo}));
+  const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 2000);
+}
+function exportarBackup(){
+  const b = {app:'escala-louvor', schema:SCHEMA_VERSION, versaoApp:APP_VERSION, exportadoEm:new Date().toISOString(),
+    cultos, repertorios:reps, acervo, config, membros:isAdmin?membros:[]};
+  baixarArquivo('backup-escala-'+today()+'.json', JSON.stringify(b, null, 1), 'application/json');
+}
+
+/* ---------- Versão e manutenção ---------- */
+const MIGRACOES = {
+  // Para mudar a estrutura dos dados: SCHEMA_VERSION++ e crie aqui a função do novo número.
+  // Ela recebe o estado atual e devolve as gravações [{path, data}] necessárias.
+  1: () => []
+};
+async function migrar(btn){
+  const atual = (meta && meta.schema) || 0, ops = [];
+  for(let v = atual+1; v <= SCHEMA_VERSION; v++) if(MIGRACOES[v]) ops.push(...MIGRACOES[v]({cultos, reps, acervo, config}));
+  ops.push({path:'meta/app', data:{schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}});
+  btn.disabled = true; await guarded(()=>gravarLote(ops), 'Dados atualizados'); render();
+}
+function viewSistema(){
+  const s = (meta && meta.schema) || 0;
+  return '<a class="back" href="#conta">← Minha conta</a><h1>Versão e manutenção</h1>'
+    +'<div class="card"><table><tbody><tr><td>Versão do app</td><td class="n">'+esc(APP_VERSION)+'</td></tr><tr><td>Estrutura dos dados</td><td class="n">'+s+' de '+SCHEMA_VERSION+'</td></tr><tr><td>Banco</td><td class="n">'+(mode==='firebase'?'Firebase':'Demonstração (neste aparelho)')+'</td></tr>'
+    +'<tr><td>Registros</td><td class="n">'+cultos.length+' cultos · '+Object.keys(reps).length+' repertórios · '+acervo.length+' músicas</td></tr></tbody></table>'
+    +(s < SCHEMA_VERSION && isAdmin?'<p class="warnbox">Esta versão do app traz ajustes na estrutura dos dados.</p><div class="btns"><button class="btn pri" id="migrar">Atualizar dados agora</button></div>':'')
+    +(novaVersao?'<p class="infobox" style="margin-top:12px">Versão '+esc(novaVersao.versao)+' disponível.</p><div class="btns"><button class="btn pri" id="recarregar">Atualizar app</button></div>':'')
+    +'</div><h2>Modelos de planilha</h2><div class="card list">'
+    +[['modelo_escala.xlsx','Escala do mês'],['modelo_repertorios.xlsx','Histórico de repertórios'],['modelo_musicas.xlsx','Acervo de músicas']].map(([f,l])=>'<a class="row" href="modelos/'+f+'" download>'+icoBox('down')+'<div><div class="t">'+l+'</div><div class="d">'+f+'</div></div><span class="pill">baixar</span></a>').join('')+'</div>'
+    +(mode==='local'?'<h2>Demonstração</h2><div class="card"><p style="margin-top:0">Sem o Firebase configurado, os dados ficam só neste navegador.</p><div class="btns"><button class="btn" id="demoCarregar">Carregar dados iniciais</button><button class="btn warn" id="demoLimpar">'+(delArm==='demo'?'Toque de novo para apagar tudo':'Apagar dados da demonstração')+'</button></div></div>':'');
+}
+async function verificarVersao(){
+  try{ const r = await fetch('version.json?t='+Date.now(), {cache:'no-store'}); if(!r.ok) return; const v = await r.json();
+    if(v && v.versao && v.versao !== APP_VERSION){ novaVersao = v; mostrarBanner(); } }catch(e){}
+}
+function mostrarBanner(){
+  let b = $('#upd'); if(!b){ b = document.createElement('div'); b.id = 'upd'; b.className = 'updbar'; document.body.appendChild(b); }
+  b.innerHTML = '<span>Nova versão '+esc(novaVersao.versao)+' disponível</span><button class="btn pri" id="recarregar2">Atualizar</button>';
+  b.querySelector('button').onclick = ()=>location.reload();
+}
+
+/* ---------- Rotas ---------- */
+const route = () => (location.hash||'').slice(1) || 'agenda';
+function render(){
+  const r = route();
+  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
+  document.body.classList.toggle('semabas', fase !== 'app');
+  const eb = $('#eubtn'); if(eu){ eb.innerHTML = av(eu,'sm'); eb.classList.add('ic'); eb.setAttribute('aria-label','Você: '+eu); } else { eb.innerHTML = ICO.users; eb.classList.add('ic'); eb.setAttribute('aria-label','Minha conta'); }
+  $('#igreja').textContent = (config && config.igreja) || 'Ministério de Louvor';
+  $('#role').textContent = (mode === 'local' ? 'Demo · ' : '') + (PAPEIS[papel] || '');
+  if(fase === 'login'){ app.innerHTML = viewLogin(); return; }
+  if(fase === 'pendente'){ app.innerHTML = viewPendente(); return; }
+  if(!loaded){ app.innerHTML = '<p class="muted">'+(slow?'Os dados ainda não chegaram. Verifique a conexão; a página continua tentando.':'Carregando…')+'</p>'; return; }
+  let h;
+  if((r === 'membros' || r.startsWith('importar-') || r === 'sistema') && !isAdmin){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Área de quem monta a escala.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
+  if(r === 'membros'){ app.innerHTML = viewMembros(); return; }
+  if(r.startsWith('importar-')){ app.innerHTML = viewImportar(imp.aba); return; }
+  if(r.startsWith('musica-')){
+    app.innerHTML = !isAdmin ? '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Só quem administra o acervo pode alterá-lo.</p></div>' : mdraft ? viewMusicaEdit() : '<div class="card empty"><p class="muted">Música não encontrada.</p></div>'; return;
+  }
+  if(r.startsWith('rep-') || r.startsWith('escala-')){
+    const ok = r.startsWith('rep-') ? canMember : isAdmin;
+    if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só integrantes do ministério publicam repertórios.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
+    else if(r.startsWith('rep-') && draft) h = viewRep();
+    else if(r.startsWith('escala-') && edraft) h = viewEscalaEdit();
+    else h = '<div class="card empty"><p class="muted">Culto não encontrado.</p></div>';
+    app.innerHTML = h; return;
+  }
+  h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? viewLideres() : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
+  h += '<p class="note">'+(mode==='firebase'?'Atualiza em tempo real para todos · versão '+APP_VERSION:'Modo demonstração: os dados ficam só neste navegador · versão '+APP_VERSION)+'</p>';
+  app.innerHTML = h;
+}
+function blankCulto(){ const t = 'Dom Noite'; return {id:newId(), isNew:true, tipo:t, extra:'', data:'', hora:TIPOS[t].hora, chegada:TIPOS[t].chegada, lider:'', escala:Object.fromEntries(POS.map(p=>[p,'']))}; }
+function onHash(){
+  const r = route(); delArm = null; draft = null; edraft = null;
+  if(r !== 'avisos') cfgDraft = null;
+  if(r.startsWith('importar-')){ const aba = r.slice(9); if(aba !== imp.aba || !imp.dados){ imp.aba = ABAS_IMP.some(a=>a[0]===aba) ? aba : 'escala'; imp.dados = null; imp.arquivo = ''; imp.erro = ''; } }
+  mdraft = null;
+  if(r.startsWith('musica-')){ const id = r.slice(7); if(id === 'nova') mdraft = {isNew:true, nome:'', artista:'', tom:'', categoria:'', link:'', cifra:'', obs:''}; else { const m = acervo.find(x=>x.id===id); if(m) mdraft = {...Object.fromEntries(ACF.map(([k])=>[k,''])), ...m, lideres:lidTxt(m), isNew:false}; } }
+  if(!r.startsWith('lider-')) ldQ = '';
+  if(r.startsWith('rep-')){ const id = r.slice(4); if(cultos.some(x=>x.id===id)){ const x = JSON.parse(JSON.stringify(R({id})));
+      draft = {id, musicas:(x.musicas||[]).map(s=>({nome:s.nome||'',tom:s.tom||'',link:s.link||''})), playlist:x.playlist||'', obs:x.obs||''};
+      while(draft.musicas.length<3) draft.musicas.push({nome:'',tom:'',link:''}); } }
+  else if(r === 'escala-novo') edraft = blankCulto();
+  else if(r.startsWith('escala-')){ const c = cultos.find(x=>x.id===r.slice(7)); if(c){ edraft = JSON.parse(JSON.stringify(c)); edraft.tipo = tipoOf(c); edraft.escala = {...Object.fromEntries(POS.map(p=>[p,''])), ...(c.escala||{})}; ['extra','hora','chegada','lider','data'].forEach(k=>edraft[k]=edraft[k]||''); } }
+  render(); window.scrollTo(0,0);
+}
+addEventListener('hashchange', onHash);
+$('#eubtn').addEventListener('click', ()=>{ location.hash = 'conta'; });
+/* ---------- Tema claro / escuro ---------- */
+const LST = 'escala-louvor-tema';
+const ICS = {
+  auto:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>',
+  light:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'};
+const NOMETEMA = {auto:'Tema automático (do aparelho)', light:'Tema claro', dark:'Tema escuro'};
+let tema = 'auto'; try{ tema = localStorage.getItem(LST) || 'auto'; }catch(e){}
+function aplicaTema(){
+  if(tema === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', tema);
+  const b = $('#tema'); b.innerHTML = ICS[tema]; b.setAttribute('aria-label', NOMETEMA[tema]+' · toque para trocar'); b.title = NOMETEMA[tema];
+}
+aplicaTema();
+new MutationObserver(()=>{ if(tema !== 'auto' && document.documentElement.getAttribute('data-theme') !== tema) document.documentElement.setAttribute('data-theme', tema); }).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+$('#tema').addEventListener('click', ()=>{ tema = tema==='auto' ? 'light' : tema==='light' ? 'dark' : 'auto'; try{ localStorage.setItem(LST, tema); }catch(e){} aplicaTema(); toast(NOMETEMA[tema]); });
+
+/* ---------- Eventos ---------- */
+app.addEventListener('click', async e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  const r = route();
+  if(b.dataset.tr){ transp[b.dataset.tr] = (transp[b.dataset.tr]||0) + (+b.dataset.d); render(); return; }
+  if(b.dataset.meus){ soMeus = b.dataset.meus === '1'; render(); return; }
+  if(b.dataset.ldano){ ldAno = b.dataset.ldano; render(); return; }
+  if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
+  if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
+  if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
+  if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const on = b.dataset.conf==='1';
+    b.disabled = true; await guarded(()=>setConf(c.id, n, on), on?'Presença confirmada':'Confirmação desfeita'); render(); return; }
+  if(b.dataset.copy){ const c = cultos.find(x=>x.id===r.slice(4)); if(c) copy(b.dataset.copy==='rep'?zapRep(c):zapEsc(c)); return; }
+  if(b.id === 'copymes'){ copy('*ESCALA '+mesNome(mesSel).toUpperCase()+'*\n\n'+sorted().filter(c=>(c.data||'').startsWith(mesSel)).map(zapEsc).join('\n\n')); return; }
+  if(b.id === 'copyano'){ copy(sorted().filter(c=>(c.data||'').startsWith(anoSel) && nMus(c)).map(zapRep).join('\n\n———\n\n')); return; }
+  if(b.id === 'gerar'){
+    const [y,m] = mesSel.split('-').map(Number); const novos = [];
+    for(let d = new Date(y, m-1, 1, 12); d.getMonth() === m-1; d.setDate(d.getDate()+1)){
+      const ds = iso(d), tipos = d.getDay()===0 ? ['Dom Manhã','Dom Noite'] : d.getDay()===3 ? ['Quarta'] : [];
+      for(const t of tipos) if(!cultos.some(c=>c.data===ds && tipoOf(c)===t)) novos.push({id:'c'+ds+'-'+(t==='Dom Manhã'?'manha':t==='Dom Noite'?'noite':'quarta'), tipo:t, data:ds, hora:TIPOS[t].hora, chegada:TIPOS[t].chegada, lider:'', extra:'', escala:{}});
+    }
+    if(!novos.length){ toast('Todos os domingos e quartas já existem'); return; }
+    b.disabled = true; let ok = 0;
+    for(const c of novos){ if(await guarded(()=>saveCulto(c))) ok++; else break; }
+    if(ok) toast(ok+' cultos criados'); render(); return;
+  }
+  if(b.id === 'entrar'){ entrarGoogle(); return; }
+  if(b.id === 'sair'){ if(window.firebase) firebase.auth().signOut(); return; }
+  if(b.dataset.simular){ papel = b.dataset.simular; try{ localStorage.setItem('escala-louvor-demo-papel', papel); }catch(err){} aplicaPapel(); render(); return; }
+  if(b.id === 'imptextook'){ const t = $('#imptexto').value; if(!t.trim()){ toast('Cole o texto primeiro'); return; } processarArquivo(new File([t], 'texto colado.txt', {type:'text/plain'})); return; }
+  if(b.id === 'impconfirma'){ confirmarImportacao(b); return; }
+  if(b.id === 'impcancela'){ imp.dados = null; imp.arquivo = ''; imp.erro = ''; render(); return; }
+  if(b.id === 'exportar'){ exportarBackup(); return; }
+  if(b.id === 'migrar'){ migrar(b); return; }
+  if(b.id === 'recarregar'){ location.reload(); return; }
+  if(b.id === 'demoCarregar'){ try{ const r = await fetch('dados-iniciais.json', {cache:'no-store'}); imp.aba = 'backup'; imp.dados = {backup:await r.json()}; imp.arquivo = 'dados-iniciais.json'; imp.erro = ''; location.hash = 'importar-backup'; render(); }catch(err){ toast('Não encontrei dados-iniciais.json'); } return; }
+  if(b.id === 'demoLimpar'){ if(delArm !== 'demo'){ delArm = 'demo'; render(); return; } delArm = null; db._limpar(); toast('Dados apagados'); return; }
+  if(b.dataset.aprovar){ const id = b.dataset.aprovar, p = pedidos.find(x=>x.id===id) || {}; b.disabled = true;
+    await guarded(()=>gravarLote([{path:'membros/'+id, data:{nome:p.nome||'', papel:b.dataset.papelnovo, email:id, em:Date.now()}}, {path:'pedidos/'+id, apagar:true}]), 'Acesso liberado'); return; }
+  if(b.dataset.recusar){ await guarded(()=>db.doc('pedidos/'+b.dataset.recusar).delete(), 'Pedido recusado'); return; }
+  if(b.dataset.rmembro){ const id = b.dataset.rmembro; if(delArm !== 'm:'+id){ delArm = 'm:'+id; render(); toast('Toque de novo para remover'); return; } delArm = null; await guarded(()=>db.doc('membros/'+id).delete(), 'Removido'); return; }
+  if(b.dataset.accat !== undefined){ acCat = b.dataset.accat; render(); return; }
+  if(b.dataset.acand !== undefined){ acAnd = b.dataset.acand; render(); return; }
+  if(b.dataset.aclid !== undefined){ acLid = b.dataset.aclid; render(); return; }
+  if(b.id === 'mdel' && mdraft){ if(delArm !== mdraft.id){ delArm = mdraft.id; render(); return; } b.disabled = true; if(await guarded(()=>delMusica(mdraft.id), 'Música removida')) location.hash = 'musicas'; else render(); return; }
+  if(b.id === 'cfged'){ cfgDraft = JSON.parse(JSON.stringify(config || {})); render(); return; }
+  if(edraft){
+    if(b.dataset.tipo){ const old = TIPOS[tipoOf(edraft)]; edraft.tipo = b.dataset.tipo; const nt = TIPOS[edraft.tipo];
+      if(!edraft.hora || edraft.hora===old.hora) edraft.hora = nt.hora; if(!edraft.chegada || edraft.chegada===old.chegada) edraft.chegada = nt.chegada; render(); return; }
+    if(b.dataset.extra){ edraft.extra = b.dataset.extra; render(); return; }
+    if(b.id === 'del'){ if(delArm !== edraft.id){ delArm = edraft.id; render(); return; } b.disabled = true; if(await guarded(()=>delCulto(edraft.id), 'Culto apagado')) location.hash = 'mes'; else render(); return; }
+  }
+  if(draft){
+    if(b.dataset.addsong){ const i = draft.musicas.findIndex(x=>!x.nome.trim()); const am = acFind(b.dataset.addsong); const it = {nome:b.dataset.addsong, tom:b.dataset.addtom||'', link:b.dataset.addlink||(am?safeUrl(am.link):'')||''}; if(i<0) draft.musicas.push(it); else draft.musicas[i] = it; render(); toast(it.nome+' adicionada'); return; }
+    if(b.id === 'add'){ draft.musicas.push({nome:'',tom:'',link:''}); render(); const ins = app.querySelectorAll('[data-k="nome"]'); ins[ins.length-1]?.focus(); return; }
+    if(b.dataset.rm !== undefined){ draft.musicas.splice(+b.dataset.rm,1); render(); return; }
+    if(b.dataset.mv !== undefined){ const i = +b.dataset.mv, j = i + (+b.dataset.d); if(j<0||j>=draft.musicas.length) return; [draft.musicas[i],draft.musicas[j]] = [draft.musicas[j],draft.musicas[i]]; render(); return; }
+  }
+});
+app.addEventListener('input', e=>{
+  const t = e.target;
+  if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); return; }
+  if(t.id === 'rq'){ $('#rbox').innerHTML = repAcRows(t.value); return; }
+  if(mdraft && t.dataset.m){ mdraft[t.dataset.m] = t.value; return; }
+  if(t.id === 'ldq'){ ldQ = t.value; const pos = t.selectionStart; render(); const n = $('#ldq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
+  if(t.id === 'q'){ libQ = t.value; $('#libbox').innerHTML = libRows(); return; }
+  if(t.id === 'euq'){ const q = norm(t.value); app.querySelectorAll('#pick button').forEach(b=>b.hidden = !!q && !norm(b.dataset.eu).includes(q)); return; }
+  if(t.id === 'ms'){ if(t.value){ mesSel = t.value; render(); } return; }
+  if(cfgDraft && t.dataset.c){ cfgDraft[t.dataset.c] = t.dataset.c==='igreja' ? t.value : t.value.split('\n').map(s=>s.trim()).filter(Boolean); return; }
+  if(edraft){ if(t.dataset.f) edraft[t.dataset.f] = t.value; if(t.dataset.p){ if(t.dataset.p==='lider') edraft.lider = t.value; else edraft.escala[t.dataset.p] = t.value; } return; }
+  if(draft){
+    if(t.dataset.f) draft[t.dataset.f] = t.value;
+    if(t.dataset.s !== undefined){ const s = draft.musicas[+t.dataset.s]; s[t.dataset.k] = t.value;
+      if(t.dataset.k==='nome' && !s.tom){ const cl = cultos.find(x=>x.id===draft.id); const lt = cl ? tomDoLider(cl.lider, t.value) : ''; const am = acFind(t.value); if(am && am.link && !s.link){ s.link = safeUrl(am.link); const lk = app.querySelector('[data-s="'+t.dataset.s+'"][data-k="link"]'); if(lk) lk.value = s.link; } const hit = lt ? {tom:lt} : (am && am.tom) ? am : library('').find(x=>norm(x.nome)===norm(t.value)); if(hit&&hit.tom){ s.tom = hit.tom; const k = app.querySelector('[data-s="'+t.dataset.s+'"][data-k="tom"]'); if(k) k.value = hit.tom; } } }
+  }
+});
+app.addEventListener('change', async e=>{
+  const t = e.target;
+  if(t.id === 'impfile' && t.files && t.files[0]){ processarArquivo(t.files[0]); return; }
+  if(t.id === 'optAvisos'){ imp.opcoes.avisos = t.checked; return; }
+  if(t.id === 'optCriar'){ imp.opcoes.criar = t.checked; render(); return; }
+  if(t.id === 'optMembros'){ imp.opcoes.membros = t.checked; return; }
+  if(t.dataset.papel){ const m = membros.find(x=>x.id===t.dataset.papel); if(m){ const {id, ...x} = m; await guarded(()=>db.doc('membros/'+id).set({...x, papel:t.value}), 'Perfil alterado'); } return; }
+  if(t.id === 'consultaAberta'){ await guarded(()=>db.doc('config/acesso').set({consultaAberta:t.checked}), t.checked ? 'Consulta aberta' : 'Consulta só para membros'); return; }
+});
+app.addEventListener('submit', async e=>{
+  e.preventDefault();
+  if(e.target.id === 'mbf'){
+    const email = $('#mb-email').value.trim().toLowerCase(), nome = $('#mb-nome').value.trim(), p = (app.querySelector('input[name=mb-papel]:checked')||{}).value || 'integrante';
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast('Informe um e-mail válido'); return; }
+    if(await guarded(()=>gravarLote([{path:'membros/'+email, data:{nome, papel:p, email, em:Date.now()}}, {path:'pedidos/'+email, apagar:true}]), 'Pessoa adicionada')){ e.target.reset(); }
+    return;
+  }
+  const btn = e.target.querySelector('[type=submit]');
+  if(e.target.id === 'mf' && mdraft){
+    if(!mdraft.nome.trim()){ toast('Informe o nome da música'); $('#mf-nome').focus(); return; }
+    const id = mdraft.isNew ? acId(mdraft) : mdraft.id;
+    if(mdraft.isNew && acervo.some(x=>x.id===id)){ toast('Essa música já está no acervo'); return; }
+    btn.disabled = true; if(await guarded(()=>saveMusica(id, mdraft), 'Música salva')) location.hash = 'musicas'; else btn.disabled = false; return;
+  }
+  if(e.target.id === 'cf'){ btn.disabled = true; if(await guarded(()=>saveConfig(cfgDraft), 'Avisos salvos')) cfgDraft = null; render(); return; }
+  if(e.target.id === 'ef' && edraft){
+    if(!edraft.data){ toast('Escolha a data'); $('#fdt').focus(); return; }
+    if(tipoOf(edraft)==='Especial' && !edraft.extra.trim()){ toast('Dê um nome ao evento'); $('#fx').focus(); return; }
+    btn.disabled = true;
+    if(await guarded(()=>saveCulto(edraft), 'Escala salva')) location.hash = 'ver-'+edraft.id; else btn.disabled = false;
+    return;
+  }
+  if(e.target.id === 'rf' && draft){
+    if(!draft.musicas.some(s=>s.nome.trim())){ toast('Adicione pelo menos uma música'); return; }
+    btn.disabled = true;
+    if(await guarded(()=>saveRep(draft.id, draft), 'Repertório publicado')) location.hash = 'ver-'+draft.id; else btn.disabled = false;
+  }
+});
+
+/* ---------- Carga inicial (dados-iniciais.js) ----------
+   Soma ao banco o que ainda não existe (cultos, repertórios, músicas, avisos).
+   Nunca sobrescreve o que já está gravado. Quando chegarem dados novos,
+   acrescente em dados-iniciais.json/.js e mude "seedVersao": o app soma de novo. */
+async function aplicarCargaInicial(){
+  const D = window.DADOS_INICIAIS; if(!D || !D.seedVersao || !isAdmin) return;
+  try{
+    const ms = await db.doc('meta/app').get(); const m = ms.exists ? ms.data() : {};
+    if(m.seed === D.seedVersao) return;
+    const existentes = async col => new Set((await db.collection(col).get()).docs.map(x=>x.id));
+    const [ec, er, ea] = await Promise.all([existentes('cultos'), existentes('repertorios'), existentes('acervo')]);
+    const ops = [];
+    for(const c of D.cultos||[]) if(!ec.has(c.id)){ const {id, ...x} = c; ops.push({path:'cultos/'+id, data:x}); }
+    for(const [id, r] of Object.entries(D.repertorios||{})) if(!er.has(id)) ops.push({path:'repertorios/'+id, data:r});
+    for(const a of D.acervo||[]) if(!ea.has(a.id)){ const {id, ...x} = a; ops.push({path:'acervo/'+id, data:x}); }
+    const cg = await db.doc('config/geral').get(); if(!cg.exists && D.config) ops.push({path:'config/geral', data:D.config});
+    ops.push({path:'meta/app', data:{...m, schema:m.schema||SCHEMA_VERSION, versaoApp:APP_VERSION, seed:D.seedVersao, em:Date.now()}});
+    await gravarLote(ops);
+    if(ops.length > 1) toast((ops.length-1)+' registros da carga inicial adicionados');
+  }catch(e){ console.error('carga inicial', e); }
+}
+
+/* ---------- Início: banco, login e perfis ---------- */
+let unsubs = [];
+function aplicaPapel(){ isAdmin = papel === 'escalador'; canMember = isAdmin || papel === 'integrante'; }
+function desligarTudo(){ unsubs.forEach(f=>{ try{ f(); }catch(e){} }); unsubs = []; loaded = false; }
+function assinar(){
+  desligarTudo();
+  const timer = setTimeout(()=>{ slow = true; render(); }, 10000);
+  const editing = () => draft || edraft || cfgDraft || mdraft || impBusy;
+  let gotC = false, gotR = false;
+  const ready = (fresh) => { const first = !loaded; if(gotC && gotR) loaded = true; if(fresh){ clearTimeout(timer); slow = false; } if(first && loaded) onHash(); else if(loaded && !editing()) render(); };
+  const falha = (q) => (e) => { console.error(q, e); };
+  const on = (ref, cb, q) => unsubs.push(ref.onSnapshot(cb, falha(q)));
+  on(db.collection('cultos'), s=>{ cultos = s.docs.map(d=>({id:d.id, ...d.data()})); gotC = true; ready(!s.metadata.fromCache); }, 'cultos');
+  on(db.collection('repertorios'), s=>{ const m = {}; for(const d of s.docs) m[d.id] = d.data(); reps = m; gotR = true; ready(!s.metadata.fromCache); }, 'repertorios');
+  const re = () => { if(loaded && !editing()) render(); };
+  on(db.collection('confirmacoes'), s=>{ confs = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'confirmacoes');
+  on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'acervo');
+  on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
+  on(db.doc('meta/app'), s=>{
+    if(!s.exists && isAdmin){ meta = {schema:SCHEMA_VERSION}; db.doc('meta/app').set({schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}).catch(()=>{}); }
+    else meta = s.exists ? s.data() : {schema:SCHEMA_VERSION};
+    re(); }, 'meta');
+  if(isAdmin){
+    on(db.collection('membros'), s=>{ membros = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'membros');
+    on(db.collection('pedidos'), s=>{ pedidos = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'pedidos');
+    on(db.doc('config/acesso'), s=>{ acessoCfg = s.exists ? s.data() : null; re(); }, 'acesso');
+  }
+}
+async function entrarGoogle(){
+  const prov = new firebase.auth.GoogleAuthProvider();
+  try{ await firebase.auth().signInWithPopup(prov); }
+  catch(e){ if(e && /popup|cancelled|operation-not-supported/.test(e.code||'')) await firebase.auth().signInWithRedirect(prov); else { console.error(e); toast('Não foi possível entrar: '+(e.code||e.message)); } }
+}
+async function entrar(u){
+  const email = String(u.email||'').toLowerCase();
+  fase = 'carregando'; loaded = false; render();
+  let m = null;
+  try{ const s = await db.doc('membros/'+email).get(); m = s.exists ? s.data() : null; }catch(e){ console.error(e); }
+  if(!m && CFG.donoEmail && CFG.donoEmail.toLowerCase() === email){
+    m = {nome:u.displayName||'', papel:'escalador', email, em:Date.now()};
+    try{ await db.doc('membros/'+email).set(m); }catch(e){ console.error(e); }
+  }
+  if(!m){
+    let aberta = false; try{ const s = await db.doc('config/acesso').get(); aberta = s.exists && !!s.data().consultaAberta; }catch(e){}
+    if(aberta) m = {nome:'', papel:'consulta'};
+    else {
+      try{ await db.doc('pedidos/'+email).set({nome:u.displayName||'', em:Date.now()}); }catch(e){ console.error(e); }
+      fase = 'pendente'; render();
+      unsubs.push(db.doc('membros/'+email).onSnapshot(s=>{ if(s.exists) entrar(u); }, ()=>{}));
+      return;
+    }
+  }
+  membro = m; papel = m.papel || 'consulta'; aplicaPapel();
+  if(!euManual && m.nome) eu = m.nome;
+  fase = 'app';
+  await aplicarCargaInicial();
+  assinar();
+}
+async function boot(){
+  const temFirebase = CFG.firebase && CFG.firebase.apiKey && window.firebase;
+  if(temFirebase){
+    mode = 'firebase';
+    firebase.initializeApp(CFG.firebase);
+    db = firebase.firestore();
+    try{ await db.enablePersistence({synchronizeTabs:true}); }catch(e){}
+    firebase.auth().onAuthStateChanged(u=>{
+      authUser = u; desligarTudo(); membro = null; papel = ''; aplicaPapel();
+      if(!u){ fase = 'login'; render(); return; }
+      entrar(u);
+    });
+    firebase.auth().getRedirectResult().catch(e=>{ console.error(e); toast('Não foi possível entrar: '+(e.code||e.message)); });
+  } else {
+    mode = 'local';
+    db = LocalDB('escala-louvor-demo');
+    try{ papel = localStorage.getItem('escala-louvor-demo-papel') || 'escalador'; }catch(e){ papel = 'escalador'; }
+    aplicaPapel(); fase = 'app';
+    await aplicarCargaInicial();
+    assinar();
+  }
+  verificarVersao(); setInterval(verificarVersao, 10*60*1000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) verificarVersao(); });
+}
+render();
+boot();
+
+}
