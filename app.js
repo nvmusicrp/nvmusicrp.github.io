@@ -10,9 +10,11 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.0.2', data:'2026-11-26', itens:['Texto "Ministério de Música" na tela de entrada e no topo']},
+  {versao:'2.0.1', data:'2026-11-26', itens:['Nova tela de entrada com a foto do ministério']},
   {versao:'2.0.0', data:'2026-11-26', itens:[
     'Login com conta Google e perfis (escalador, integrante, consulta)',
     'Importar escala do PDF ou de planilha',
@@ -232,7 +234,7 @@ function viewAgenda(){
   let prox = sorted().filter(c=>(c.data||'9') >= t);
   if(soMeus) prox = prox.filter(c=>papelDe(c).length);
   const [h, ...rest] = prox;
-  let o = '<p class="hello">'+(eu?'Bem-vindo de volta,':'Bem-vindo ao')+'</p><h1 class="hname">'+esc(eu || (config&&config.igreja) || 'Ministério de Louvor')+'</h1>';
+  let o = '<p class="hello">'+(eu?'Bem-vindo de volta,':'Bem-vindo ao')+'</p><h1 class="hname">'+esc(eu || (config&&config.igreja) || 'Ministério de Música')+'</h1>';
   o += eu ? '<div class="chips" style="margin:0 0 16px"><button class="chip'+(soMeus?'':' on')+'" data-meus="0">Todos os cultos</button><button class="chip'+(soMeus?' on':'')+'" data-meus="1">Onde estou escalado</button></div>' : '';
   if(h){
     const p = papelDe(h), n = nMus(h);
@@ -480,9 +482,16 @@ const ICO = {
 const icoBox = k => '<span class="avt" style="background:var(--accsoft);color:var(--acc)">'+ICO[k]+'</span>';
 const PAPEIS = {escalador:'Escalador', integrante:'Integrante', consulta:'Consulta'};
 function viewLogin(){
-  return '<div class="card empty" style="margin-top:20px"><h1>Entrar</h1><p class="muted">Use sua conta Google para ver a escala e os repertórios.</p>'
-    +'<div class="btns" style="justify-content:center"><button class="btn pri" id="entrar">Entrar com Google</button></div>'
-    +'<p class="sem">Primeiro acesso? Depois de entrar, peça ao responsável pela escala para liberar seu acesso.</p></div>';
+  const nome = CFG.nomeMinisterio || 'NV Music Jacarepaguá';
+  const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+  const item = (ico, t) => '<li><span class="li-ico">'+ico+'</span>'+t+'</li>';
+  return '<section class="login">'
+    +'<div class="capa"><img src="capa.jpg?v=1" alt="Equipe do '+esc(nome)+'" onerror="this.remove()">'
+    +'<div class="capa-txt"><span class="capa-tag">Ministério de Música</span><h1>'+esc(nome)+'</h1><p>Escala, repertórios e avisos do louvor em um só lugar.</p></div></div>'
+    +'<div class="card logincard">'
+    +'<button class="btn gbtn" id="entrar">'+G+'<span>Entrar com Google</span></button>'
+    +'<ul class="lfeat">'+item(CAL,'Sua escala do mês, com seu lugar em destaque')+item('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>','Repertórios com tons, links e observações do líder')+item('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>','Horários e avisos do ministério')+'</ul>'
+    +'<p class="sem" style="text-align:center">Primeiro acesso? Depois de entrar, o responsável pela escala libera seu acesso.</p></div></section>';
 }
 function viewPendente(){
   return '<div class="card empty" style="margin-top:20px"><h1>Acesso aguardando liberação</h1><p class="muted">Você entrou como <b>'+esc(authUser&&authUser.email)+'</b>. Seu pedido já foi enviado; assim que o responsável pela escala liberar, esta tela muda sozinha.</p>'
@@ -728,8 +737,8 @@ function render(){
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
   document.body.classList.toggle('semabas', fase !== 'app');
   const eb = $('#eubtn'); if(eu){ eb.innerHTML = av(eu,'sm'); eb.classList.add('ic'); eb.setAttribute('aria-label','Você: '+eu); } else { eb.innerHTML = ICO.users; eb.classList.add('ic'); eb.setAttribute('aria-label','Minha conta'); }
-  $('#igreja').textContent = (config && config.igreja) || 'Ministério de Louvor';
-  $('#role').textContent = (mode === 'local' ? 'Demo · ' : '') + (PAPEIS[papel] || '');
+  $('#igreja').textContent = (config && config.igreja) || 'Ministério de Música';
+  const rt = (mode === 'local' ? 'Demo · ' : '') + (PAPEIS[papel] || ''); $('#role').textContent = rt; $('#role').hidden = !PAPEIS[papel];
   if(fase === 'login'){ app.innerHTML = viewLogin(); return; }
   if(fase === 'pendente'){ app.innerHTML = viewPendente(); return; }
   if(!loaded){ app.innerHTML = '<p class="muted">'+(slow?'Os dados ainda não chegaram. Verifique a conexão; a página continua tentando.':'Carregando…')+'</p>'; return; }
