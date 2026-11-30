@@ -30,6 +30,7 @@ const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowe
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
 const pad = n => String(n).padStart(2,'0');
 const iso = (y,m,d) => y+'-'+pad(m)+'-'+pad(d);
+const SIGLAS = ['nv','dm','libras','tv'];
 const PARTICULAS = ['de','da','do','das','dos','e','di','du'];
 
 /** "MARIA SOUZA" -> "Maria Souza"; mantém "-" (função sem ninguém). */
@@ -52,7 +53,7 @@ function tipoDe(titulo){
 function capitalizarTitulo(s){
   s = String(s||'').replace(/\*/g,'').trim();
   if(s !== s.toUpperCase()) return s;
-  return s.toLowerCase().split(' ').map((w,i)=> i>0 && PARTICULAS.includes(w) ? w : w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+  return s.toLowerCase().split(' ').map((w,i)=> SIGLAS.includes(w) ? w.toUpperCase() : i>0 && PARTICULAS.includes(w) ? w : w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
 }
 function idCulto(data, tipo, extra){
   const base = tipo==='Dom Manhã' ? 'manha' : tipo==='Dom Noite' ? 'noite' : tipo==='Quarta' ? 'quarta' : (slug(extra).slice(0,40) || 'especial');
@@ -85,6 +86,15 @@ function pdfParaLinhas(pages){
         const g = grupos.find(g => Math.abs(g.y - it.y) < 3);
         if(g) g.items.push(it); else grupos.push({y:it.y, items:[it]});
       }
+      // Word às vezes desenha o nome alguns pontos acima/abaixo do rótulo (TECLADO, VOCAL 1...):
+      // junta esses "órfãos" à linha de função mais próxima
+      const RE_ROT = /^(TECLADO|GUITARRA|VIOL[AÃ]O|BAIXO|BATERIA|VOCAL)$/i;
+      const temRot = g => g.items.some(i => RE_ROT.test(i.str.trim()));
+      for(const g of grupos.slice()){
+        if(temRot(g) || g.items.some(i => /[–—-]|\d{2}/.test(i.str) && !/^x+$/i.test(i.str.trim()))) continue;
+        const alvo = grupos.filter(o => o !== g && temRot(o) && Math.abs(o.y - g.y) <= 7).sort((a,b)=>Math.abs(a.y-g.y)-Math.abs(b.y-g.y))[0];
+        if(alvo){ alvo.items.push(...g.items); grupos.splice(grupos.indexOf(g), 1); }
+      }
       for(const g of grupos.sort((a,b)=>b.y-a.y)) linhas.push(g.items.sort((a,b)=>a.x-b.x).map(i=>i.str.trim()).join(' ').replace(/\s+/g,' '));
     }
   }
@@ -96,7 +106,8 @@ function lerEscalaLinhas(linhas, opcoes){
   let ano = opcoes.ano || new Date().getFullYear();
   const cultos = [], ignoradas = [];
   let atual = null;
-  const RE_CAB = /^(.+?)\s*[–—-]\s*(\d{1,2})\s*(?:de\s+)?([A-Za-zÀ-ÿ]+)(?:\s*[–—-]\s*(.+))?$/;
+  const RE_CAB = /^(.+?)\s*[–—-]\s*(\d{1,2})\s*(?:de\s+)?([A-Za-zÀ-ÿ]+)(?:\s*[–—-]\s*(.+))?$/i;
+  const valor = v => { v = String(v||'').trim(); if(!v) return ''; if(/^[–—-]+$/.test(v)) return '-'; if(/^x+$/i.test(v)) return '-'; return nomeProprio(v); };   // XX = função sem gente do ministério
   const RE_POS = /(TECLADO|GUITARRA|VIOL[AÃ]O|BAIXO|BATERIA|VOCAL\s*\d)/gi;
   for(let raw of linhas){
     const l = String(raw||'').replace(/\s+/g,' ').trim();
@@ -106,7 +117,8 @@ function lerEscalaLinhas(linhas, opcoes){
     const n = norm(l);
     if(/^banda\s*vocal$/.test(n) || n === 'banda' || n === 'vocal') continue;
     const mLid = l.match(/^L[IÍ]DER\s*[–—:-]?\s*(.+)$/i);
-    if(mLid && atual){ atual.lider = nomeProprio(mLid[1]); continue; }
+    if(atual && /^L[IÍ]DER\s*[–—:-]*$/i.test(l)) continue;   // líder ainda não definido
+    if(mLid && atual){ atual.lider = valor(mLid[1]); continue; }
     const mCab = l.match(RE_CAB);
     if(mCab && mesDe(mCab[3]) && !/^(teclado|guitarra|violao|baixo|bateria|vocal)/.test(n)){
       const mes = mesDe(mCab[3]);
@@ -117,6 +129,13 @@ function lerEscalaLinhas(linhas, opcoes){
       atual = {id:idCulto(data, tipo, ex), tipo, extra:ex, data, hora:TIPO_PADRAO[tipo].hora, chegada:TIPO_PADRAO[tipo].chegada, lider:'', escala:Object.fromEntries(POS.map(p=>[p,'']))};
       cultos.push(atual); continue;
     }
+    // linha de destaque logo após o cabeçalho (ex.: MUSICAL DE NATAL / BANDA DEFINIDA)
+    if(atual && !atual._pos && !atual._dest && !RE_POS.test(l) && !/^(horarios|envio|sobre|recomenda)/.test(n)){
+      RE_POS.lastIndex = 0;
+      const d = capitalizarTitulo(l.replace(/^especial\s*[–—-]\s*/i,''));
+      atual.extra = atual.extra ? atual.extra + ' · ' + d : d; atual._dest = true; continue;
+    }
+    RE_POS.lastIndex = 0;
     if(atual && RE_POS.test(l)){
       RE_POS.lastIndex = 0;
       const partes = l.split(RE_POS).map(x=>x.trim());
@@ -124,13 +143,15 @@ function lerEscalaLinhas(linhas, opcoes){
       for(let i = 1; i < partes.length; i += 2){
         const chave = partes[i].toUpperCase().replace(/\s+/g,' ');
         const pos = chave.startsWith('VOCAL') ? 'Vocal '+chave.replace(/\D/g,'') : POS.find(p=>norm(p)===norm(chave));
-        if(pos && POS.includes(pos)) atual.escala[pos] = nomeProprio(partes[i+1] || '');
+        if(pos && POS.includes(pos)) atual.escala[pos] = valor(partes[i+1] || '');
       }
+      atual._pos = true;
       continue;
     }
     RE_POS.lastIndex = 0;
     ignoradas.push(l);
   }
+  for(const c of cultos){ delete c._pos; delete c._dest; }
   const extras = lerAvisosDoPdf(ignoradas);
   for(const c of cultos){ const h = extras.horas[c.tipo]; if(h){ if(h.hora) c.hora = h.hora; if(h.chegada) c.chegada = h.chegada; } }
   return {cultos, ignoradas, avisos:extras.avisos};
@@ -141,11 +162,11 @@ function lerAvisosDoPdf(linhas){
   const horas = {}, avisos = {horarios:[], prazos:[], apoio:[], recs:[]};
   let secao = '', ultimoTipo = '', emApoio = false;
   const hhmm = s => { const m = String(s).match(/(\d{1,2})\s*h\s*(\d{2})?/i); return m ? pad(+m[1])+':'+pad(m[2]?+m[2]:0) : ''; };
-  const limpa = s => s.replace(/^[•o\-\*·]\s+/,'').replace(/^\*/,'').trim();
+  const limpa = s => s.replace(/^[•●o\-\*·]\s+/,'').replace(/^\*/,'').trim();
   for(const l of linhas){
     const n = norm(l);
     if(/^horarios:?$/.test(n)){ secao = 'h'; continue; }
-    if(/^sobre envio/.test(n)){ secao = 'p'; emApoio = false; continue; }
+    if(/^(sobre )?envio/.test(n)){ secao = 'p'; emApoio = false; continue; }
     if(/^recomendacoes/.test(n)){ secao = 'r'; continue; }
     if(secao === 'h'){
       const t = /manha/.test(n) ? 'Dom Manhã' : /noite/.test(n) ? 'Dom Noite' : /quarta/.test(n) ? 'Quarta' : '';
@@ -155,7 +176,7 @@ function lerAvisosDoPdf(linhas){
     if(secao === 'p'){
       if(/encaminhar|tambem para/.test(n)){ emApoio = true; continue; }
       if(emApoio && /^o\s/.test(l.trim())){ avisos.apoio.push(limpa(l).replace(/^([^:]+):/, (m,a)=>capitalizarTitulo(a).replace(/^Libras/,'LIBRAS')+':')); continue; }
-      if(/^•/.test(l.trim())) emApoio = false;
+      if(/^[•●]/.test(l.trim())) emApoio = false;
       avisos.prazos.push(limpa(l));
       continue;
     }

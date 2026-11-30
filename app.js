@@ -10,9 +10,11 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.1.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.1.1', data:'2026-11-30', itens:['Importação do PDF aceita o formato de dezembro ("02 DE DEZEMBRO", XX, cultos sem líder e eventos como Musical de Natal e Culto da Virada)']},
+  {versao:'2.1.0', data:'2026-11-26', itens:['Avisos no Telegram: escala, repertório, lembrete na véspera e pedidos de acesso','Botão Conectar Telegram em Minha conta']},
   {versao:'2.0.2', data:'2026-11-26', itens:['Texto "Ministério de Música" na tela de entrada e no topo']},
   {versao:'2.0.1', data:'2026-11-26', itens:['Nova tela de entrada com a foto do ministério']},
   {versao:'2.0.0', data:'2026-11-26', itens:[
@@ -82,6 +84,7 @@ let db = null, mode = 'local', loaded = false, slow = false;
 let isAdmin = false, canMember = false;         // escalador / integrante (definidos pelo perfil)
 let papel = '', authUser = null, membro = null, fase = 'carregando';   // fase: carregando | login | pendente | app
 let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null;
+let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
 let cultos = [], reps = {}, confs = [], config = null, acervo = [];
 let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
@@ -479,6 +482,7 @@ const ICO = {
   up:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
   down:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
   gear:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
+ICO.tg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.7 1.6 1.8 5.6c.2.7 1.1.9 1.6.4l2.7-2.5 4.8 3.5c.6.4 1.4.1 1.6-.6l3.2-15.3c.2-.9-.7-1.6-1.7-1.3Z"/><path d="m7.5 14.2 9.8-7.1-7.3 8.4"/></svg>';
 const icoBox = k => '<span class="avt" style="background:var(--accsoft);color:var(--acc)">'+ICO[k]+'</span>';
 const PAPEIS = {escalador:'Escalador', integrante:'Integrante', consulta:'Consulta'};
 function viewLogin(){
@@ -497,12 +501,26 @@ function viewPendente(){
   return '<div class="card empty" style="margin-top:20px"><h1>Acesso aguardando liberação</h1><p class="muted">Você entrou como <b>'+esc(authUser&&authUser.email)+'</b>. Seu pedido já foi enviado; assim que o responsável pela escala liberar, esta tela muda sozinha.</p>'
     +'<div class="btns" style="justify-content:center"><button class="btn" id="sair">Sair</button></div></div>';
 }
+function cardTelegram(){
+  if(!authUser) return '';
+  const bot = tgCfg && tgCfg.bot;
+  if(!bot) return isAdmin ? '<h2>Avisos no Telegram</h2><div class="card"><p class="muted" style="margin:0">Ainda não configurado. Quando o robô rodar pela primeira vez, o botão <b>Conectar Telegram</b> aparece aqui para todos.</p></div>' : '';
+  if(tgMeu) return '<h2>Avisos no Telegram</h2><div class="card"><div style="display:flex;gap:12px;align-items:center">'+icoBox('tg')+'<div><div style="font-weight:600">Conectado</div><div class="mini">Você recebe os avisos no Telegram'+(tgMeu.usuario?' (@'+esc(tgMeu.usuario)+')':'')+'.</div></div></div>'
+    +'<div class="btns"><a class="btn" href="https://t.me/'+esc(bot)+'" target="_blank" rel="noopener">Abrir o robô</a><button class="btn" id="tgdesligar">'+(delArm==='tg'?'Toque de novo para desconectar':'Desconectar')+'</button></div></div>';
+  const oque = papel === 'consulta' ? 'o repertório de cada culto assim que for publicado' : 'quando você entrar na escala, o repertório dos seus cultos e um lembrete na véspera';
+  return '<h2>Avisos no Telegram</h2><div class="card"><div style="display:flex;gap:12px;align-items:center">'+icoBox('tg')+'<div><div style="font-weight:600">Receba os avisos no celular</div><div class="mini">Pelo Telegram: '+oque+'.</div></div></div>'
+    +(tgCodigo
+      ? '<p style="margin:14px 0 0">Agora abra o Telegram e toque em <b>Iniciar</b>. A confirmação chega em alguns minutos.</p><div class="btns"><a class="btn pri" href="https://t.me/'+esc(bot)+'?start='+esc(tgCodigo)+'" target="_blank" rel="noopener">Abrir o Telegram</a></div>'
+      : '<div class="btns"><button class="btn pri" id="tgconectar">Conectar Telegram</button></div>')
+    +'</div>';
+}
 function viewConta(){
   const ps = pessoas();
   return '<h1>Minha conta</h1>'
     +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+av(eu||(authUser&&authUser.displayName)||'?')+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
     +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
     +(authUser?'<div class="btns"><button class="btn" id="sair">Sair</button></div>':'')+'</div>'
+    +cardTelegram()
     +(isAdmin?'<h2>Administração</h2><div class="card list">'
       +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
       +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
@@ -514,7 +532,7 @@ function viewConta(){
 }
 function viewMembros(){
   const nomes = pessoas();
-  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+av(m.nome||m.id)+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+'</div></div></div>'
+  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+av(m.nome||m.id)+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</div></div></div>'
     +'<div style="display:flex;gap:6px;align-items:center"><select data-papel="'+esc(m.id)+'" aria-label="Perfil de '+esc(m.nome||m.id)+'" style="min-height:40px;width:auto">'+Object.keys(PAPEIS).map(p=>'<option value="'+p+'"'+(m.papel===p?' selected':'')+'>'+PAPEIS[p]+'</option>').join('')+'</select>'
     +(authUser&&m.id===authUser.email.toLowerCase()?'':'<button class="ico" data-rmembro="'+esc(m.id)+'" aria-label="Remover">'+(delArm==='m:'+m.id?'?':'✕')+'</button>')+'</div></div>';
   return '<a class="back" href="#conta">← Minha conta</a><h1>Membros e acessos</h1><p class="sub">Cada pessoa entra com a conta Google. O e-mail cadastrado aqui define o que ela pode fazer.</p>'
@@ -524,7 +542,7 @@ function viewMembros(){
     +'<label>Perfil</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
     +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+nomes.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
     +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem está na lista abaixo vê o app.</p></div>'
-    +'<h2>Membros ('+membros.length+')</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>';
+    +'<h2>Membros ('+membros.length+')'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>';
 }
 
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
@@ -822,6 +840,18 @@ app.addEventListener('click', async e=>{
   }
   if(b.id === 'entrar'){ entrarGoogle(); return; }
   if(b.id === 'sair'){ if(window.firebase) firebase.auth().signOut(); return; }
+  if(b.id === 'tgconectar'){
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    const cod = Array.from(a, x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
+    b.disabled = true;
+    if(await guarded(()=>db.doc('telegramCodigos/'+cod).set({email:authUser.email.toLowerCase(), nome:(membro&&membro.nome)||authUser.displayName||'', criado:Date.now()}))) tgCodigo = cod;
+    render(); return;
+  }
+  if(b.id === 'tgdesligar'){
+    if(delArm !== 'tg'){ delArm = 'tg'; render(); return; }
+    delArm = null; b.disabled = true;
+    await guarded(()=>db.doc('telegram/'+authUser.email.toLowerCase()).delete(), 'Telegram desconectado'); render(); return;
+  }
   if(b.dataset.simular){ papel = b.dataset.simular; try{ localStorage.setItem('escala-louvor-demo-papel', papel); }catch(err){} aplicaPapel(); render(); return; }
   if(b.id === 'imptextook'){ const t = $('#imptexto').value; if(!t.trim()){ toast('Cole o texto primeiro'); return; } processarArquivo(new File([t], 'texto colado.txt', {type:'text/plain'})); return; }
   if(b.id === 'impconfirma'){ confirmarImportacao(b); return; }
@@ -957,6 +987,11 @@ function assinar(){
     on(db.collection('membros'), s=>{ membros = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'membros');
     on(db.collection('pedidos'), s=>{ pedidos = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'pedidos');
     on(db.doc('config/acesso'), s=>{ acessoCfg = s.exists ? s.data() : null; re(); }, 'acesso');
+    on(db.collection('telegram'), s=>{ tgLig = s.docs.map(d=>d.id); re(); }, 'telegram');
+  }
+  if(authUser){
+    on(db.doc('config/telegram'), s=>{ tgCfg = s.exists ? s.data() : null; re(); }, 'config/telegram');
+    on(db.doc('telegram/'+authUser.email.toLowerCase()), s=>{ const antes = tgMeu; tgMeu = s.exists ? s.data() : null; if(tgMeu && !antes && tgCodigo){ tgCodigo = ''; toast('Telegram conectado'); } re(); }, 'telegram/eu');
   }
 }
 async function entrarGoogle(){
@@ -997,7 +1032,7 @@ async function boot(){
     db = firebase.firestore();
     try{ await db.enablePersistence({synchronizeTabs:true}); }catch(e){}
     firebase.auth().onAuthStateChanged(u=>{
-      authUser = u; desligarTudo(); membro = null; papel = ''; aplicaPapel();
+      authUser = u; desligarTudo(); membro = null; papel = ''; tgMeu = null; tgCfg = null; tgCodigo = ''; aplicaPapel();
       if(!u){ fase = 'login'; render(); return; }
       entrar(u);
     });
