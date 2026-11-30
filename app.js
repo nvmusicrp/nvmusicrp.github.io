@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.1.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.1.2', data:'2026-11-30', itens:['Leitor de PDF passa a vir junto com o app (mesma versão testada), corrigindo a escala de dezembro que mostrava só alguns cultos']},
   {versao:'2.1.1', data:'2026-11-30', itens:['Importação do PDF aceita o formato de dezembro ("02 DE DEZEMBRO", XX, cultos sem líder e eventos como Musical de Natal e Culto da Virada)']},
   {versao:'2.1.0', data:'2026-11-26', itens:['Avisos no Telegram: escala, repertório, lembrete na véspera e pedidos de acesso','Botão Conectar Telegram em Minha conta']},
   {versao:'2.0.2', data:'2026-11-26', itens:['Texto "Ministério de Música" na tela de entrada e no topo']},
@@ -552,8 +553,12 @@ function carregarScript(url){ return carregados[url] || (carregados[url] = new P
 async function lerArquivo(file){
   const nome = file.name.toLowerCase();
   if(nome.endsWith('.pdf')){
-    await carregarScript(LIBS.pdf); window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIBS.pdfWorker;
-    const pdf = await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+    // pdf.js vai junto com o app (pasta libs/pdfjs), na mesma versão em que o leitor foi testado
+    let pdfjsLib;
+    try{ pdfjsLib = await import(new URL('libs/pdfjs/pdf.min.js?v='+APP_VERSION, location.href).href); }
+    catch(e){ console.error(e); throw new Error('Não consegui abrir o leitor de PDF. Atualize a página e tente de novo.'); }
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('libs/pdfjs/pdf.worker.min.js?v='+APP_VERSION, location.href).href;
+    const pdf = await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
     const pages = [];
     for(let i = 1; i <= pdf.numPages; i++){ const p = await pdf.getPage(i); const vp = p.getViewport({scale:1}); const tc = await p.getTextContent();
       pages.push({width:vp.width, items:tc.items.map(t=>({str:t.str, x:t.transform[4], y:t.transform[5]}))}); }

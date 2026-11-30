@@ -30,6 +30,9 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `dados-iniciais.json` / `dados-iniciais.js` | Carga inicial (escala nov/2026, 316 músicas, avisos, repertórios jun–nov/2026). O app SOMA ao banco o que não existe quando `seedVersao` muda; nunca sobrescreve. Para incluir dados novos: acrescente nos dois arquivos e mude `seedVersao`. Só dados reais enviados pelo usuário. | Sim, para incrementar |
 | `modelos/*.xlsx` | Planilhas modelo para o escalador | Se mudar colunas, mude o importador junto |
 | `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
+| `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
+| `notificador/` | Robô do Telegram (Node, roda no GitHub Actions). `nucleo.mjs` = regras puras (testáveis), `executar.mjs` = uma rodada, `notificar.mjs` = entrada com firebase-admin | Sim. Se mudar campos de `cultos`/`repertorios`, confira o robô |
+| `.github/workflows/telegram.yml` | Agenda do robô (a cada 15 min) | Raramente |
 
 ## Dados (Firestore)
 
@@ -44,6 +47,12 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email}` | escalador |
 | `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
 | `meta/app` | `{schema, versaoApp}` | escalador |
+| `config/telegram` | `{bot, nome}` — nome do robô; o app só mostra "Conectar Telegram" quando existe | robô |
+| `telegram/{email}` | `{chatId, nomeTelegram, usuario, conectado}` | robô (a pessoa pode apagar) |
+| `telegramCodigos/{codigo}` | `{email, nome, criado}` — código do link t.me/robo?start=codigo | a própria pessoa |
+| `privado/telegram` | o que o robô já avisou (sem regra: só o robô acessa) | robô |
+
+Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nos Secrets do GitHub. Nunca coloque token ou chave em arquivo do repositório nem no app.
 
 Tipos de culto: `Dom Manhã`, `Dom Noite`, `Quarta`, `Especial` (o nome do evento fica em `extra`).
 Na escala, `''` = ainda não definido; `'-'` = a função não terá ninguém.

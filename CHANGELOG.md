@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.1.2 — 30/11/2026
+- pdf.js (6.2.108, versão legacy) passa a ficar no próprio repositório, em libs/pdfjs/,
+  em vez de vir do jsdelivr (3.11). O leitor da escala foi testado nessa versão.
+
 ## 2.1.1 — 30/11/2026
 - Importar escala em PDF: aceita cabeçalhos com "DE" ("QUARTA-FEIRA – 02 DE DEZEMBRO"),
   "XX" como função sem gente do ministério, "LÍDER –" vazio, linha de destaque logo abaixo
