@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## App 2.3.2 — 01/12/2026
+- Minha conta: o cartão "Sua foto" saiu; Trocar foto e Remover ficam no cartão do perfil, ao lado de Sair,
+  e o avatar do perfil também abre a troca de foto.
+
+## Robô 3.5 — 01/12/2026
+- Recibo para quem registra ausência (app ou Telegram) e para quem confirma pelo app: dia, horário,
+  função e quem foi avisado, com botão para mudar de ideia.
+
 ## App 2.3.1 — 01/12/2026
 - Membros e acessos: seção "Na escala, sem cadastro" para o escalador colocar a foto de quem ainda não
   tem e-mail cadastrado. Página do líder de adoração: avatar com 📷 para o escalador.

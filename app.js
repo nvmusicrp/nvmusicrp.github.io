@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.3.2', data:'2026-12-01', itens:['Minha conta: trocar e remover a foto direto no cartão do perfil']},
   {versao:'2.3.1', data:'2026-12-01', itens:['Escalador coloca foto de quem está na escala mesmo sem cadastro (Membros e acessos e página do líder de adoração)']},
   {versao:'2.3.0', data:'2026-12-01', itens:['Foto no perfil: cada pessoa coloca a sua em Minha conta; o escalador coloca a de qualquer membro','As fotos aparecem na escala, na agenda e nos líderes de adoração']},
   {versao:'2.2.2', data:'2026-12-01', itens:['Confirmar presença avisa pelo Telegram o líder de adoração e o escalador','Mudanças em Avisos chegam para todos pelo Telegram']},
@@ -567,6 +568,7 @@ function semCadastro(){
     +'<div class="card list">'+lista.map(n=>'<div class="lsong"><div style="display:flex;gap:12px;align-items:center"><button class="fotobtn" data-foto="'+esc(n)+'" title="Foto de '+esc(n)+'">'+av(n)+'<span class="cam">📷</span></button><div style="font-weight:600">'+esc(n)+'</div></div>'
       +(fotos[slug(n)]?'<button class="btn" data-semfoto="'+esc(n)+'">'+(delArm==='f:'+slug(n)?'Toque de novo':'Remover foto')+'</button>':'<span></span>')+'</div>').join('')+'</div>';
 }
+const fotoPropria = () => !!(authUser && membro && membro.nome && canMember);
 function cardFoto(){
   if(!authUser || !membro || !membro.nome || !canMember) return '';
   return '<h2>Sua foto</h2><div class="card"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">'+av(membro.nome,'lg')
@@ -609,10 +611,9 @@ function cardTelegram(){
 function viewConta(){
   const ps = pessoas();
   return '<h1>Minha conta</h1>'
-    +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+av(eu||(authUser&&authUser.displayName)||'?')+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
+    +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+(fotoPropria()?'<button class="fotobtn" data-foto="'+esc(membro.nome)+'" title="Trocar foto">'+av(membro.nome)+'<span class="cam">📷</span></button>':av(eu||(authUser&&authUser.displayName)||'?'))+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
     +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
-    +(authUser?'<div class="btns"><button class="btn" id="sair">Sair</button></div>':'')+'</div>'
-    +cardFoto()
+    +(authUser?'<div class="btns">'+(fotoPropria()?botoesFoto(membro.nome):'')+'<button class="btn" id="sair">Sair</button></div>':'')+'</div>'
     +cardTelegram()
     +(isAdmin?'<h2>Administração</h2><div class="card list">'
       +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
