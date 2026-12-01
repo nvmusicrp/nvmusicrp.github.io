@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Robô — publicação automática (01/12/2026)
+- robo/wrangler.toml: com o Worker conectado ao GitHub (Settings > Builds, pasta raiz `robo`),
+  cada envio ao repositório publica o robô sozinho, com o agendamento de 5 minutos.
+
 ## App 2.4.0 + Robô 3.6 — 01/12/2026
 - "Não posso" (app ou Telegram) tira o nome da escala: o robô deixa a função vaga e anota em
   cultos/{id}.ausencias {slug: {nome, funcoes[], em}}. O app mostra "vaga · Fulano não pode".

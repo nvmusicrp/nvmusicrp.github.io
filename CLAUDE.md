@@ -31,7 +31,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `modelos/*.xlsx` | Planilhas modelo para o escalador | Se mudar colunas, mude o importador junto |
 | `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
 | `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
-| `robo/` | Robô do Telegram no Cloudflare Workers. Fontes: `worker.mjs` (entrada), `robo.mjs` (comandos, botões, rodada), `firestore.mjs` (REST + JWT). Usa `notificador/nucleo.mjs` e `importadores.js`. Gere `robo/worker.js` com `esbuild robo/worker.mjs --bundle --format=esm --platform=neutral --outfile=robo/worker.js` e o usuário cola no painel do Cloudflare | Sim |
+| `robo/` | Robô do Telegram no Cloudflare Workers. Fontes: `worker.mjs` (entrada), `robo.mjs` (comandos, botões, rodada), `firestore.mjs` (REST + JWT). Usa `notificador/nucleo.mjs` e `importadores.js`. Gere `robo/worker.js` com `esbuild robo/worker.mjs --bundle --format=esm --platform=neutral --outfile=robo/worker.js` e faça commit: o Cloudflare (Workers Builds, conectado ao repositório com pasta raiz `robo`) publica sozinho a partir de `robo/wrangler.toml`. Se a conexão não existir, o usuário cola o worker.js no painel | Sim |
 | `notificador/` | Robô do Telegram (Node, roda no GitHub Actions). `nucleo.mjs` = regras puras (testáveis), `executar.mjs` = uma rodada, `notificar.mjs` = entrada com firebase-admin | Sim. Se mudar campos de `cultos`/`repertorios`, confira o robô |
 | `.github/workflows/telegram.yml` | Agenda do robô (a cada 15 min) | Raramente |
 

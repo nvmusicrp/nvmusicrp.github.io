@@ -1,0 +1,11 @@
+# Configuração do robô para o Cloudflare (Workers Builds).
+# O Cloudflare lê este arquivo a cada envio ao GitHub e publica robo/worker.js sozinho.
+# Os segredos (TELEGRAM_TOKEN, FIREBASE_SERVICE_ACCOUNT) ficam no painel do Cloudflare, não aqui.
+name = "nvmusic-robo"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+keep_vars = true
+
+[triggers]
+crons = ["*/5 * * * *"]
