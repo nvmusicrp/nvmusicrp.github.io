@@ -1,0 +1,44 @@
+# Robô do Telegram: roda sozinho a cada 15 minutos (grátis em repositório público).
+# Para rodar na hora: aba Actions > Telegram > Run workflow.
+name: Telegram
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      sem_espera:
+        description: 'Teste: avisar já, sem esperar 10 minutos depois da última edição'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: telegram
+  cancel-in-progress: false
+jobs:
+  notificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar
+        working-directory: notificador
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Avisar
+        working-directory: notificador
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_URL: https://nvmusicrp.github.io
+          SEM_ESPERA: ${{ inputs.sem_espera }}
+        run: node notificar.mjs
+      - name: Manter o agendamento ligado
+        # O GitHub desliga agendamentos de repositórios sem movimento por 60 dias; isto evita.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/telegram.yml/enable || true
