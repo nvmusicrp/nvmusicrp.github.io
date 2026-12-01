@@ -31,6 +31,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `modelos/*.xlsx` | Planilhas modelo para o escalador | Se mudar colunas, mude o importador junto |
 | `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
 | `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
+| `robo/` | Robô do Telegram no Cloudflare Workers. Fontes: `worker.mjs` (entrada), `robo.mjs` (comandos, botões, rodada), `firestore.mjs` (REST + JWT). Usa `notificador/nucleo.mjs` e `importadores.js`. Gere `robo/worker.js` com `esbuild robo/worker.mjs --bundle --format=esm --platform=neutral --outfile=robo/worker.js` e o usuário cola no painel do Cloudflare | Sim |
 | `notificador/` | Robô do Telegram (Node, roda no GitHub Actions). `nucleo.mjs` = regras puras (testáveis), `executar.mjs` = uma rodada, `notificar.mjs` = entrada com firebase-admin | Sim. Se mudar campos de `cultos`/`repertorios`, confira o robô |
 | `.github/workflows/telegram.yml` | Agenda do robô (a cada 15 min) | Raramente |
 
@@ -52,7 +53,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `telegramCodigos/{codigo}` | `{email, nome, criado}` — código do link t.me/robo?start=codigo | a própria pessoa |
 | `privado/telegram` | o que o robô já avisou (sem regra: só o robô acessa) | robô |
 
-Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nos Secrets do GitHub. Nunca coloque token ou chave em arquivo do repositório nem no app.
+Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nas variáveis secretas do Cloudflare (e, se usado, nos Secrets do GitHub). O workflow `telegram.yml` do GitHub fica desativado desde o robô 3.0 (webhook e getUpdates não convivem). Nunca coloque token ou chave em arquivo do repositório nem no app.
 
 Tipos de culto: `Dom Manhã`, `Dom Noite`, `Quarta`, `Especial` (o nome do evento fica em `extra`).
 Na escala, `''` = ainda não definido; `'-'` = a função não terá ninguém.

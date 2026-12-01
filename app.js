@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.2.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.2.0', data:'2026-12-01', itens:['Botões para avisar a banda pelo Telegram (escala, repertório, lembrete, cobrar confirmação e mensagem)','Comunicado para todos pelo Telegram, na tela Avisos']},
   {versao:'2.1.2', data:'2026-11-30', itens:['Leitor de PDF passa a vir junto com o app (mesma versão testada), corrigindo a escala de dezembro que mostrava só alguns cultos']},
   {versao:'2.1.1', data:'2026-11-30', itens:['Importação do PDF aceita o formato de dezembro ("02 DE DEZEMBRO", XX, cultos sem líder e eventos como Musical de Natal e Culto da Virada)']},
   {versao:'2.1.0', data:'2026-11-26', itens:['Avisos no Telegram: escala, repertório, lembrete na véspera e pedidos de acesso','Botão Conectar Telegram em Minha conta']},
@@ -85,7 +86,7 @@ let db = null, mode = 'local', loaded = false, slow = false;
 let isAdmin = false, canMember = false;         // escalador / integrante (definidos pelo perfil)
 let papel = '', authUser = null, membro = null, fase = 'carregando';   // fase: carregando | login | pendente | app
 let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null;
-let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
+let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '', notifTxt = {}, notifEnviando = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
 let cultos = [], reps = {}, confs = [], config = null, acervo = [];
 let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
@@ -163,7 +164,7 @@ async function setConf(cid, nome, on){
 }
 const confirmado = (cid, nome) => confs.some(x=>x.id===confId(cid, nome));
 async function saveConfig(cf){ await db.doc('config/geral').set(cf); }
-function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove('show'), 2400); }
+function toast(t, ms){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove('show'), ms || 2400); }
 async function guarded(fn, ok){
   try{ await fn(); if(ok) toast(ok); return true; }
   catch(e){
@@ -275,7 +276,40 @@ function viewCulto(id){
     +(pl?'<div class="btns"><a class="btn pri" href="'+esc(pl)+'" target="_blank" rel="noopener">▶ Playlist de referência</a></div>':'')
     +(r.obs?'<p style="white-space:pre-wrap;margin:14px 0 0">'+esc(r.obs)+'</p>':'')
     +'<div class="btns">'+(canMember?'<a class="btn'+(n?'':' pri')+'" href="#rep-'+esc(c.id)+'">'+(n?'Editar repertório':'Publicar repertório')+'</a>':'')+(n?'<button class="btn" data-copy="rep">Copiar repertório</button>':'')+'</div></div>'
-    +(config&&(config.apoio||[]).length&&n?'<p class="sem">Equipe de apoio que consulta este repertório aqui: '+esc(config.apoio.join(' · '))+'.</p>':'');
+    +(config&&(config.apoio||[]).length&&n?'<p class="sem">Equipe de apoio que consulta este repertório aqui: '+esc(config.apoio.join(' · '))+'.</p>':'')
+    +cardNotificar(c, n, futuro);
+}
+/* ---------- Avisar pelo Telegram (escalador ou líder do culto) ---------- */
+const NOTIF = [['escala','📣 Escala'],['repertorio','🎵 Repertório'],['lembrete','⏰ Lembrete'],['cobrar','🔔 Cobrar confirmação']];
+function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (isAdmin || (canMember && c && c.lider && membro && norm(membro.nome) === norm(c.lider)))); }
+function botaoNotif(tipo, rotulo, cid, extra){
+  const k = tipo+'|'+cid, armado = delArm === 'n:'+k;
+  return '<button class="btn'+(extra||'')+'" data-notif="'+tipo+'" data-cid="'+esc(cid)+'"'+(notifEnviando===k?' disabled':'')+'>'+(notifEnviando===k?'Enviando…':armado?'Toque de novo para enviar':rotulo)+'</button>';
+}
+function cardNotificar(c, n, futuro){
+  if(!futuro || !podeAvisar(c)) return '';
+  return '<h2>Avisar pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para quem está nesta escala e ligou o Telegram'+(isAdmin?'':' (você é o líder de adoração deste culto)')+'. Toque duas vezes para enviar.</p>'
+    +'<div class="btns">'+NOTIF.filter(([t])=>t!=='repertorio'||n).map(([t,l])=>botaoNotif(t,l,c.id)).join('')+'</div>'
+    +'<label for="notiftxt" style="margin-top:14px">Mensagem para a banda</label><textarea id="notiftxt" data-ntk="'+esc(c.id)+'" rows="3" placeholder="Ex.: chegar 30 min antes para ensaiar a música nova">'+esc(notifTxt[c.id]||'')+'</textarea>'
+    +'<div class="btns">'+botaoNotif('mensagem','Enviar mensagem',c.id,' pri')+'</div></div>';
+}
+async function enviarNotif(tipo, cid){
+  const k = tipo+'|'+cid, texto = tipo==='mensagem' ? String(notifTxt[cid]||'').trim() : '';
+  if(tipo==='mensagem' && !texto){ toast('Escreva a mensagem primeiro'); return; }
+  notifEnviando = k; delArm = null; render();
+  const id = 'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const ok = await guarded(()=>db.doc('notificacoes/'+id).set({tipo, culto:cid==='todos'?'':cid, texto, por:authUser.email.toLowerCase(), em:Date.now(), pendente:true}));
+  if(!ok){ notifEnviando = ''; render(); return; }
+  let msg = 'Na fila: chega em até 5 minutos.';
+  try{
+    if(tgCfg && tgCfg.url){
+      const r = await fetch(tgCfg.url.replace(/\/+$/,'')+'/notificar', {method:'POST'});
+      const j = await r.json(); const f = (j.feitos||[]).find(x=>x.id===id);
+      if(f) msg = f.texto;
+    }
+  }catch(e){ console.error(e); }
+  if(!/^⚠️/.test(msg) && tipo==='mensagem') notifTxt[cid] = '';
+  notifEnviando = ''; render(); toast(msg, 6000);
 }
 function viewRep(){
   const d = draft, c = cultos.find(x=>x.id===d.id);
@@ -470,6 +504,7 @@ function viewAvisos(){
   return '<h1>Avisos</h1><p class="sub">Combinados do ministério, sempre à mão.</p>'
     +(has?CFGF.filter(([k])=>(cf[k]||[]).length).map(([k,l])=>'<h2>'+esc(l)+'</h2><div class="card"><ul class="avisos">'+cf[k].map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join(''):'<div class="card empty"><p class="muted">Nenhum aviso cadastrado.</p></div>')
     +(isAdmin?'<div class="btns"><button class="btn" id="cfged">Editar avisos</button></div>':'')
+    +(isAdmin&&tgCfg&&tgCfg.bot&&authUser?'<h2>Comunicado pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para todos que ligaram o Telegram ('+tgLig.length+' hoje). Toque duas vezes para enviar.</p><label for="notiftxt" style="margin-top:0">Mensagem</label><textarea id="notiftxt" data-ntk="todos" rows="3" placeholder="Ex.: reunião geral do ministério no sábado às 15h">'+esc(notifTxt.todos||'')+'</textarea><div class="btns">'+botaoNotif('mensagem','Enviar para todos','todos',' pri')+'</div></div>':'')
     +'<h2>Quem pode fazer o quê</h2><div class="card" style="padding:6px 14px"><table><tbody>'
     +'<tr><td><b>Escalador</b></td><td>Monta e altera a escala, importa arquivos, cuida das músicas, dos avisos e de quem tem acesso</td></tr>'
     +'<tr><td><b>Integrante</b></td><td>Confirma presença e publica o repertório quando for líder</td></tr>'
@@ -829,6 +864,7 @@ app.addEventListener('click', async e=>{
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
   if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const on = b.dataset.conf==='1';
     b.disabled = true; await guarded(()=>setConf(c.id, n, on), on?'Presença confirmada':'Confirmação desfeita'); render(); return; }
+  if(b.dataset.notif){ const k = b.dataset.notif+'|'+b.dataset.cid; if(notifEnviando) return; if(delArm !== 'n:'+k){ delArm = 'n:'+k; render(); return; } enviarNotif(b.dataset.notif, b.dataset.cid); return; }
   if(b.dataset.copy){ const c = cultos.find(x=>x.id===r.slice(4)); if(c) copy(b.dataset.copy==='rep'?zapRep(c):zapEsc(c)); return; }
   if(b.id === 'copymes'){ copy('*ESCALA '+mesNome(mesSel).toUpperCase()+'*\n\n'+sorted().filter(c=>(c.data||'').startsWith(mesSel)).map(zapEsc).join('\n\n')); return; }
   if(b.id === 'copyano'){ copy(sorted().filter(c=>(c.data||'').startsWith(anoSel) && nMus(c)).map(zapRep).join('\n\n———\n\n')); return; }
@@ -890,6 +926,7 @@ app.addEventListener('click', async e=>{
 });
 app.addEventListener('input', e=>{
   const t = e.target;
+  if(t.id === 'notiftxt'){ notifTxt[t.dataset.ntk] = t.value; return; }
   if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); return; }
   if(t.id === 'rq'){ $('#rbox').innerHTML = repAcRows(t.value); return; }
   if(mdraft && t.dataset.m){ mdraft[t.dataset.m] = t.value; return; }

@@ -1,7 +1,8 @@
 {
-  "versao": "2.1.2",
-  "data": "2026-11-30",
+  "versao": "2.2.0",
+  "data": "2026-12-01",
   "notas": [
-    "Leitor de PDF incluído no app; escala de dezembro lida por completo"
+    "Botões para avisar a banda pelo Telegram",
+    "Comunicado para todos pelo Telegram, na tela Avisos"
   ]
 }

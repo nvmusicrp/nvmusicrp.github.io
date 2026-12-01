@@ -1,8 +1,29 @@
 # Histórico de versões
 
+## App 2.2.0 + Robô 3.1 — 01/12/2026
+- App: no culto, para o escalador e para o líder daquele culto, cartão "Avisar pelo Telegram"
+  com Escala, Repertório, Lembrete, Cobrar confirmação e Mensagem (toque duplo para enviar).
+  Em Avisos, o escalador manda um comunicado para todos.
+- O app grava o pedido em "notificacoes" e chama o robô (/notificar) para enviar na hora;
+  se o robô não responder, o cron envia em até 5 minutos. Regras: coleção notificacoes.
+- Robô: /aviso, /lembrar, /pendentes (botão Cobrar) para escalador e líder do culto;
+  /aviso para todos e /trocar só para escalador. /configurar grava a URL do robô.
+
+## Robô 3.0 — 01/12/2026 (Cloudflare Workers)
+- O robô do Telegram passa a rodar no Cloudflare Workers (grátis): responde na hora (webhook)
+  e verifica os avisos a cada 5 minutos (cron). O workflow do GitHub deve ficar desativado.
+- Comandos: /proximos, /escala, /repertorio, /confirmar, /musica, /avisos, /ajuda, /parar,
+  /teste e /rodar (escalador: roda os avisos na hora).
+- Botões: ✅ Confirmo / ❌ Não posso nos avisos de escala e da véspera ("não posso" avisa os
+  escaladores); 🎸 Integrante / 👀 Consulta / 🚫 Recusar no pedido de acesso.
+- Líder publica o repertório mandando a lista no formato do WhatsApp; prévia + botão Publicar.
+- Fila: se uma rodada tiver mais de 35 mensagens, o resto vai na rodada seguinte.
+
 ## 2.1.2 — 30/11/2026
 - pdf.js (6.2.108, versão legacy) passa a ficar no próprio repositório, em libs/pdfjs/,
   em vez de vir do jsdelivr (3.11). O leitor da escala foi testado nessa versão.
+- Robô do Telegram: comando /teste (exemplos de cada aviso com os próximos cultos) e opção
+  "sem_espera" ao rodar à mão em Actions (avisa sem esperar os 10 minutos).
 
 ## 2.1.1 — 30/11/2026
 - Importar escala em PDF: aceita cabeçalhos com "DE" ("QUARTA-FEIRA – 02 DE DEZEMBRO"),

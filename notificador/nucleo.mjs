@@ -6,12 +6,12 @@
 export const FUSO = 'America/Sao_Paulo';
 export const POS = ['Teclado', 'Guitarra', 'Violão', 'Baixo', 'Bateria', 'Vocal 1', 'Vocal 2', 'Vocal 3'];
 export const TIPOS = { 'Dom Manhã': 1, 'Dom Noite': 1, 'Quarta': 1, 'Especial': 1 };
-export const ESPERA_MS = 10 * 60 * 1000;   // espera a edição "assentar" antes de avisar
+export const ESPERA_MS = 5 * 60 * 1000;    // espera a edição "assentar" antes de avisar
 export const HORA_VESPERA = 18;             // lembrete a partir das 18h do dia anterior
 
 export const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 export const h = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const vago = v => !v || !String(v).trim() || String(v).trim() === '-';
+export const vago = v => !v || !String(v).trim() || String(v).trim() === '-';
 
 /** Data e hora locais (Rio) de um instante. */
 export function local(agora) {
@@ -35,10 +35,10 @@ export function tituloDe(c) {
   const t = tipoDe(c);
   return t === 'Especial' ? (c.extra || 'Evento especial') : t.replace('Dom ', 'Domingo ') + (c.extra ? ' · ' + c.extra : '');
 }
-function cabecalho(c) {
+export function cabecalho(c) {
   return '<b>' + h(tituloDe(c)) + '</b> · ' + h(dataCurta(c.data));
 }
-function horario(c) {
+export function horario(c) {
   const p = [];
   if (c.hora) p.push('Culto ' + c.hora);
   if (c.chegada) p.push('chegada ' + c.chegada);
@@ -56,7 +56,7 @@ export function pessoasCulto(c) {
       if (!m.get(k).funcoes.includes(f)) m.get(k).funcoes.push(f);
     }
   };
-  if (!vago(c.lider)) add(c.lider, 'Líder');
+  if (!vago(c.lider)) add(c.lider, 'Líder de adoração');
   for (const p of POS) { const v = (c.escala || {})[p]; if (!vago(v)) add(v, p); }
   return m;
 }
@@ -152,14 +152,14 @@ export function destinatarios(membros, telegram) {
 function listaMusicas(r) {
   return (r.musicas || []).map((s, i) => (i + 1) + '. ' + h(s.nome) + (s.tom ? ' — <b>' + h(s.tom) + '</b>' : '')).join('\n');
 }
-function blocoRep(r) {
+export function blocoRep(r) {
   let t = listaMusicas(r);
   if (r.playlist) t += '\n\n▶️ <a href="' + h(r.playlist) + '">Playlist</a>';
   if (r.obs && String(r.obs).trim()) t += '\n\n📝 ' + h(String(r.obs).trim());
   return t;
 }
-const link = (app, rota, txt) => '<a href="' + h(app + '/#' + rota) + '">' + h(txt) + '</a>';
-const corta = t => t.length > 4000 ? t.slice(0, 3990) + '…' : t;
+export const link = (app, rota, txt) => '<a href="' + h(app + '/#' + rota) + '">' + h(txt) + '</a>';
+export const corta = t => t.length > 4000 ? t.slice(0, 3990) + '…' : t;
 
 export function textoEscala(p, app) {
   const partes = [];
@@ -168,13 +168,13 @@ export function textoEscala(p, app) {
   if (novos.length) partes.push('🗓️ <b>Você está na escala</b>\n\n' + novos.map(bloco).join('\n\n'));
   if (mud.length) partes.push('🔁 <b>Sua escala mudou</b>\n\n' + mud.map(bloco).join('\n\n'));
   if (p.saiu.length) partes.push('➖ <b>Você não está mais na escala de:</b>\n' + p.saiu.map(s => '• ' + h(s.titulo) + ' · ' + h(dataCurta(s.data))).join('\n'));
-  if (p.itens.some(i => /Líder/.test(i.funcoes))) partes.push('🎤 Como líder, publique o repertório no app.');
+  if (p.itens.some(i => /Líder/.test(i.funcoes))) partes.push('🎤 Como líder de adoração, publique o repertório no app.');
   partes.push(link(app, 'agenda', 'Abrir o app'));
   return corta(partes.join('\n\n'));
 }
 export function textoRepertorio(x, app) {
   const c = x.culto;
-  return corta('🎵 <b>Repertório ' + (x.novo ? 'publicado' : 'atualizado') + '</b>\n' + cabecalho(c) + (c.lider ? '\nLíder: ' + h(c.lider) : '')
+  return corta('🎵 <b>Repertório ' + (x.novo ? 'publicado' : 'atualizado') + '</b>\n' + cabecalho(c) + (c.lider ? '\nLíder de adoração: ' + h(c.lider) : '')
     + '\n\n' + blocoRep(x.rep) + '\n\n' + link(app, 'ver-' + c.id, 'Ver no app'));
 }
 export function textoVespera(x, funcoes, app) {
@@ -195,7 +195,7 @@ export function textoProximos(d, futuros, reps, app) {
       + ((reps || {})[c.id] && (reps[c.id].musicas || []).length ? ' · repertório ✓' : '')).join('\n\n') + '\n\n' + link(app, 'agenda', 'Abrir o app');
   }
   if (!futuros.length) return 'Ainda não há cultos na escala. ' + link(app, 'agenda', 'Abrir o app');
-  return (k ? 'Você não está em nenhum culto marcado. ' : '') + '<b>Próximos cultos</b>\n\n' + futuros.slice(0, 5).map(c => cabecalho(c) + (c.lider ? '\nLíder: ' + h(c.lider) : '')
+  return (k ? 'Você não está em nenhum culto marcado. ' : '') + '<b>Próximos cultos</b>\n\n' + futuros.slice(0, 5).map(c => cabecalho(c) + (c.lider ? '\nLíder de adoração: ' + h(c.lider) : '')
     + ((reps || {})[c.id] && (reps[c.id].musicas || []).length ? ' · repertório ✓' : '')).join('\n\n') + '\n\n' + link(app, 'agenda', 'Abrir o app');
 }
 export function textoBoasVindas(d, futuros, reps, app) {
@@ -204,7 +204,7 @@ export function textoBoasVindas(d, futuros, reps, app) {
     : '• quando você entrar ou sair da escala\n• o repertório dos cultos em que você está\n• um lembrete na véspera, às 18h'
       + (d.papel === 'escalador' ? '\n• pedidos de acesso ao app' : '');
   return corta('✅ <b>Pronto' + (d.nome ? ', ' + h(d.nome.split(' ')[0]) : '') + '!</b> Este Telegram está ligado ao app NV Music.\n\nVocê vai receber aqui:\n' + oque
-    + '\n\nComandos:\n/proximos — seus próximos cultos\n/teste — exemplos dos avisos\n/parar — deixar de receber\n\n' + textoProximos(d, futuros, reps, app));
+    + '\n\nToque em /ajuda para ver tudo o que dá para fazer por aqui.\n\n' + textoProximos(d, futuros, reps, app));
 }
 export const TEXTO_AJUDA = 'Para receber os avisos, abra o app NV Music, vá em <b>Minha conta</b> e toque em <b>Conectar Telegram</b>.';
 export const TEXTO_CODIGO_RUIM = 'Este link de conexão não vale mais. Abra o app, vá em <b>Minha conta</b> e toque em <b>Conectar Telegram</b> de novo.';
@@ -213,8 +213,8 @@ export const TEXTO_PAROU = 'Pronto, você não vai mais receber avisos aqui. Par
 /** Monta todas as mensagens a partir das mudanças detectadas. Uma mensagem por pessoa e assunto; sem repetir chat. */
 export function montarEnvios(det, dest, app) {
   const envios = [];
-  const manda = (lista, texto, tipo) => { const vistos = new Set(); for (const d of lista) { if (vistos.has(d.chatId)) continue; vistos.add(d.chatId); envios.push({ chatId: d.chatId, email: d.email, texto, tipo }); } };
-  for (const [k, p] of det.escala) manda(dest.porNome.get(k) || [], textoEscala(p, app), 'escala');
+  const manda = (lista, texto, tipo, teclado) => { const vistos = new Set(); for (const d of lista) { if (vistos.has(d.chatId)) continue; vistos.add(d.chatId); envios.push({ chatId: d.chatId, email: d.email, texto, tipo, ...(teclado ? { teclado } : {}) }); } };
+  for (const [k, p] of det.escala) manda(dest.porNome.get(k) || [], textoEscala(p, app), 'escala', tecladoConfirmar(p.itens.map(i => i.culto)));
   for (const x of det.repertorios) {
     const nomes = [...pessoasCulto(x.culto).keys()];
     const lista = [...nomes.flatMap(k => dest.porNome.get(k) || []), ...dest.lista.filter(d => d.papel === 'consulta')]
@@ -222,10 +222,72 @@ export function montarEnvios(det, dest, app) {
     manda(lista, textoRepertorio(x, app), 'repertorio');
   }
   for (const x of det.vespera) {
-    for (const [k, v] of pessoasCulto(x.culto)) manda(dest.porNome.get(k) || [], textoVespera(x, v.funcoes.join(', '), app), 'vespera');
+    for (const [k, v] of pessoasCulto(x.culto)) manda(dest.porNome.get(k) || [], textoVespera(x, v.funcoes.join(', '), app), 'vespera', tecladoConfirmar([x.culto]));
   }
-  for (const p of det.pedidosNovos) manda(dest.lista.filter(d => d.papel === 'escalador'), textoPedido(p, app), 'pedido');
+  for (const p of det.pedidosNovos) manda(dest.lista.filter(d => d.papel === 'escalador'), textoPedido(p, app), 'pedido', tecladoPedido(p.id));
   return envios;
+}
+
+// ---------------------------------------------------------------------
+// Botões (inline keyboard). callback_data tem no máximo 64 bytes.
+// ---------------------------------------------------------------------
+const cabe = s => new TextEncoder().encode(s).length <= 64;
+export function tecladoConfirmar(cultos) {
+  const lista = (cultos || []).filter(c => c && cabe('c1|' + c.id)).slice(0, 8);
+  if (!lista.length) return null;
+  if (lista.length === 1) return { inline_keyboard: [[{ text: '✅ Confirmo', callback_data: 'c1|' + lista[0].id }, { text: '❌ Não posso', callback_data: 'c0|' + lista[0].id }]] };
+  return { inline_keyboard: lista.map(c => [{ text: '✅ ' + dataCurta(c.data), callback_data: 'c1|' + c.id }, { text: '❌ ' + dataCurta(c.data), callback_data: 'c0|' + c.id }]) };
+}
+export function tecladoPedido(email) {
+  if (!cabe('pi|' + email)) return null;
+  return { inline_keyboard: [[{ text: '🎸 Integrante', callback_data: 'pi|' + email }, { text: '👀 Consulta', callback_data: 'pc|' + email }], [{ text: '🚫 Recusar', callback_data: 'pr|' + email }]] };
+}
+
+// ---------------------------------------------------------------------
+// Textos dos comandos
+// ---------------------------------------------------------------------
+export function textoAjuda(papel) {
+  let t = '<b>Comandos</b>\n/proximos — seus próximos cultos\n/escala — próximos cultos com a banda\n/repertorio — repertório do próximo culto\n/confirmar — confirmar presença\n/musica nome — procurar no acervo (tom)\n/avisos — horários e prazos\n/parar — deixar de receber';
+  if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Escalador e líder de adoração do culto</b>\n/aviso 06/12 noite texto — mensagem para a banda\n/lembrar 06/12 noite — lembrete com horário e repertório\n/pendentes 06/12 noite — quem não confirmou (botão Cobrar)';
+  if (papel === 'escalador') t += '\n\n<b>Só escalador</b>\n/aviso texto — mensagem para todos\n/trocar 06/12 noite Teclado Nome — muda a escala e avisa\n/rodar — verifica os avisos agora';
+  if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Líder de adoração:</b> para publicar o repertório, mande aqui a lista como no WhatsApp:\n<code>Repertório domingo noite\n1. Música — D\n2. Outra música — E\nhttps://link-da-playlist</code>';
+  return t;
+}
+export function textoCultoCompleto(c, rep) {
+  const linhas = [cabecalho(c)];
+  if (horario(c)) linhas.push(horario(c));
+  linhas.push('Líder de adoração: <b>' + h(vago(c.lider) ? 'a definir' : c.lider) + '</b>');
+  for (const p of POS) { const v = (c.escala || {})[p]; if (v && String(v).trim()) linhas.push(h(p) + ': ' + (String(v).trim() === '-' ? '—' : h(v))); }
+  linhas.push(rep && (rep.musicas || []).length ? '🎵 Repertório publicado (' + rep.musicas.length + ' músicas)' : '🎵 Repertório ainda não publicado');
+  return linhas.join('\n');
+}
+export function textoEscalaProximos(futuros, reps, app, n = 3) {
+  if (!futuros.length) return 'Ainda não há cultos na escala.';
+  return futuros.slice(0, n).map(c => textoCultoCompleto(c, (reps || {})[c.id])).join('\n\n') + '\n\n' + link(app, 'agenda', 'Ver todos no app');
+}
+export function textoRepertorioDe(c, rep, app) {
+  if (!c) return 'Não há cultos futuros na escala.';
+  if (!rep || !(rep.musicas || []).length) return cabecalho(c) + (c.lider ? '\nLíder de adoração: ' + h(c.lider) : '') + '\n\nO repertório ainda não foi publicado.';
+  return corta('🎵 ' + cabecalho(c) + (c.lider ? '\nLíder de adoração: ' + h(c.lider) : '') + '\n\n' + blocoRep(rep) + '\n\n' + link(app, 'ver-' + c.id, 'Ver no app'));
+}
+export function textoAvisos(cfg) {
+  const sec = (t, a) => (a && a.length) ? '<b>' + t + '</b>\n' + a.map(x => '• ' + h(x)).join('\n') : '';
+  const t = cfg ? [sec('Horários', cfg.horarios), sec('Prazos', cfg.prazos), sec('Equipe de apoio', cfg.apoio), sec('Recomendações', cfg.recs)].filter(Boolean).join('\n\n') : '';
+  return corta(t || 'Ainda não há avisos cadastrados.');
+}
+export function buscarMusicas(acervo, termo) {
+  const t = norm(termo);
+  if (!t) return [];
+  const palavras = t.split(' ');
+  return (acervo || []).filter(m => { const n = norm(m.nome); return palavras.every(p => n.includes(p)); })
+    .sort((a, b) => (norm(a.nome).startsWith(t) ? 0 : 1) - (norm(b.nome).startsWith(t) ? 0 : 1) || String(a.nome).localeCompare(String(b.nome))).slice(0, 10);
+}
+export function textoMusicas(lista, termo) {
+  if (!termo) return 'Escreva o nome depois do comando. Ex.: <code>/musica bondade</code>';
+  if (!lista.length) return 'Não achei "' + h(termo) + '" no acervo.';
+  return '<b>Acervo: "' + h(termo) + '"</b>\n\n' + lista.map(m => '• ' + h(m.nome) + (m.tom ? ' — <b>' + h(m.tom) + '</b>' : '')
+    + ([m.categoria, m.andamento].filter(Boolean).length ? ' · ' + h([m.categoria, m.andamento].filter(Boolean).join(', ')) : '')
+    + ((m.lideres || []).length ? '\n   Líderes: ' + h(m.lideres.join(', ')) : '')).join('\n');
 }
 
 /** /teste: exemplos de cada aviso, com dados reais dos próximos cultos. */

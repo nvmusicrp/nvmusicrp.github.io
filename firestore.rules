@@ -51,5 +51,21 @@ service cloud.firestore {
       allow create, update: if logado() && mail == email();
       allow read, delete: if escalador() || (logado() && mail == email());
     }
+
+    // Telegram (v2.1): o robô (GitHub Actions) grava as ligações; cada um vê e desliga a sua
+    match /telegram/{mail} {
+      allow read: if escalador() || (logado() && mail == email());
+      allow delete: if logado() && mail == email();
+    }
+    // Código de conexão: a pessoa cria o seu ao tocar em "Conectar Telegram"
+    match /telegramCodigos/{cod} {
+      allow create: if leitor() && request.resource.data.email == email();
+    }
+    // Avisos pedidos pelos botões do app: o robô envia e marca como feito
+    match /notificacoes/{id} {
+      allow create: if integrante() && request.resource.data.por == email() && request.resource.data.pendente == true;
+      allow read: if escalador() || (logado() && resource.data.por == email());
+    }
+    // "privado/..." não tem regra de propósito: só o robô acessa
   }
 }
