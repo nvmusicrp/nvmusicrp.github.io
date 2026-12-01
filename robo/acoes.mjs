@@ -96,7 +96,9 @@ export async function pendentesDoCulto(ctx, c) {
   const confs = await ctx.fs.query('confirmacoes', 'culto', 'EQUAL', c.id);
   const st = new Map(confs.map(x => [N.norm(x.nome), x.status === 'nao' ? 'nao' : 'sim']));
   const todos = [...N.pessoasCulto(c)].map(([k, p]) => ({ k, nome: p.nome, funcoes: p.funcoes.join(', '), status: st.get(k) || '' }));
-  return { confirmaram: todos.filter(x => x.status === 'sim'), naoPodem: todos.filter(x => x.status === 'nao'), pendentes: todos.filter(x => !x.status) };
+  const naoPodem = Object.values(c.ausencias || {}).map(a => ({ k: N.norm(a.nome), nome: a.nome, funcoes: (a.funcoes || []).join(', '), status: 'nao' }));
+  for (const x of todos) if (x.status === 'nao' && !naoPodem.some(y => y.k === x.k)) naoPodem.push(x);
+  return { confirmaram: todos.filter(x => x.status === 'sim'), naoPodem, pendentes: todos.filter(x => !x.status) };
 }
 export async function cobrar(ctx, c, dest, autor) {
   const { pendentes } = await pendentesDoCulto(ctx, c);
@@ -114,15 +116,65 @@ export async function mensagem(ctx, c, texto, dest, autor) {
   return { enviados, semTelegram };
 }
 
+// Chats da própria pessoa: pelo chat de onde tocou, pelo e-mail e pelo nome (mesma pessoa com duas contas)
+function chatsDaPessoa(dest, quem, nome) {
+  const s = new Set();
+  if (quem.chatId) s.add(quem.chatId);
+  for (const d of dest.lista) if ((quem.email && d.email === quem.email) || (nome && d.nome && N.norm(d.nome) === N.norm(nome))) s.add(d.chatId);
+  return s;
+}
+
+// O robô já conta a mudança no recibo: atualiza o que ele "viu", para a rodada não mandar outro aviso
+async function marcarVisto(ctx, c) {
+  const e = await ctx.fs.get('privado/telegram');
+  if (!e || !e.iniciado) return;
+  delete e.id; e.escala = e.escala || {}; e.escala[c.id] = N.snapCulto(c);
+  await ctx.fs.set('privado/telegram', e);
+}
+
+/** Tira a pessoa das funções do culto (ficam vagas) e anota em culto.ausencias, para poder voltar. */
+export async function tirarDaEscala(ctx, cid, nome) {
+  const c = await ctx.fs.get('cultos/' + cid); if (!c) return null;
+  const { id, ...doc } = c; const k = N.norm(nome), funcoes = [];
+  if (!N.vago(doc.lider) && N.norm(doc.lider) === k) { doc.lider = ''; funcoes.push('Líder de adoração'); }
+  doc.escala = { ...(doc.escala || {}) };
+  for (const p of N.POS) for (const parte of String(doc.escala[p] || '').split('/')) if (N.norm(parte) === k) { doc.escala[p] = ''; funcoes.push(p); }
+  if (!funcoes.length) return { culto: c, funcoes };
+  doc.ausencias = { ...(doc.ausencias || {}), [N.slugNome(nome)]: { nome, funcoes, em: ctx.agora } };
+  doc.atualizado = ctx.agora;
+  await ctx.fs.set('cultos/' + id, doc);
+  const novo = { id, ...doc }; await marcarVisto(ctx, novo);
+  return { culto: novo, funcoes };
+}
+/** "Mudei de ideia": devolve a pessoa às funções que continuam vagas. */
+export async function devolverNaEscala(ctx, cid, nome) {
+  const c = await ctx.fs.get('cultos/' + cid); if (!c) return null;
+  const { id, ...doc } = c; const chave = N.slugNome(nome); const a = (doc.ausencias || {})[chave];
+  if (!a) return null;
+  const vazio = v => !String(v || '').trim();
+  const voltou = [], ocupadas = [];
+  doc.escala = { ...(doc.escala || {}) };
+  for (const f of a.funcoes || []) {
+    if (f === 'Líder de adoração') { if (vazio(doc.lider)) { doc.lider = a.nome; voltou.push(f); } else ocupadas.push(f + ' (' + doc.lider + ')'); }
+    else if (vazio(doc.escala[f])) { doc.escala[f] = a.nome; voltou.push(f); } else ocupadas.push(f + ' (' + doc.escala[f] + ')');
+  }
+  const aus = { ...doc.ausencias }; delete aus[chave]; doc.ausencias = aus;
+  doc.atualizado = ctx.agora;
+  await ctx.fs.set('cultos/' + id, doc);
+  const novo = { id, ...doc }; await marcarVisto(ctx, novo);
+  return { culto: novo, voltou, ocupadas, nome: a.nome };
+}
+
 /** Alguém avisou que não pode: vão escaladores, o líder de adoração e os demais escalados do culto. */
 export async function avisarAusencia(ctx, c, pessoa, dest, quem) {
   const { ligados } = bandaDoCulto(c, dest);
+  const meus = chatsDaPessoa(dest, quem, pessoa.nome);
   const lista = [...dest.lista.filter(d => d.papel === 'escalador').map(d => ({ d })), ...ligados]
-    .filter(x => x.d.email !== quem.email && x.d.chatId !== (quem.chatId || (dest.lista.find(d => d.email === quem.email) || {}).chatId));
+    .filter(x => x.d.email !== quem.email && !meus.has(x.d.chatId));
   const lider = N.vago(c.lider) ? '' : c.lider;
   const texto = '⚠️ <b>' + N.h(pessoa.nome) + '</b> não poderá participar\n' + N.cabecalho(c) + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>'
     + (lider && N.norm(lider) !== N.norm(pessoa.nome) ? '\nLíder de adoração: ' + N.h(lider) : '')
-    + '\n\n' + N.link(ctx.app, 'ver-' + c.id, 'Ver no app');
+    + '\n\n' + (pessoa.funcoes ? 'A função ficou <b>vaga</b> na escala.' : '') + '\n' + N.link(ctx.app, 'ver-' + c.id, 'Ver no app');
   const nomes = [];
   const enviados = await mandarUnico(ctx, lista, () => [texto, null], nomes);
   await recibo(ctx, c, pessoa, dest, quem, 'nao', nomes);
@@ -130,14 +182,15 @@ export async function avisarAusencia(ctx, c, pessoa, dest, quem) {
 }
 
 /** Recibo para quem registrou ausência (sempre) ou confirmou pelo app: o que foi registrado e quem foi avisado. */
-export async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes) {
-  const chat = quem.chatId || (dest.lista.find(d => d.email === quem.email) || {}).chatId;
-  if (!chat) return;
+export async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes, extra) {
+  const chats = chatsDaPessoa(dest, quem, pessoa.nome);
+  if (!chats.size) return;
   const avisados = nomes.length ? 'Avisamos pelo Telegram: ' + N.h(nomes.join(', ')) + '.' : 'Ninguém mais deste culto está com o Telegram conectado ainda; o escalador vê no app.';
   const texto = (tipo === 'nao' ? '📝 Você registrou <b>ausência</b> na escala' : '📝 Você <b>confirmou presença</b> na escala')
-    + '\n' + N.cabecalho(c) + (N.horario(c) ? '\n' + N.horario(c) : '') + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>\n\n' + avisados;
+    + '\n' + N.cabecalho(c) + (N.horario(c) ? '\n' + N.horario(c) : '') + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>'
+    + (tipo === 'nao' ? '\nSeu nome saiu da escala e a função ficou vaga.' : '') + (extra ? '\n' + extra : '') + '\n\n' + avisados;
   const teclado = (('c1|' + c.id).length <= 64) ? { inline_keyboard: [[tipo === 'nao' ? { text: '✅ Mudei de ideia, consigo ir', callback_data: 'c1|' + c.id } : { text: '❌ Não vou poder mais', callback_data: 'c0|' + c.id }]] } : null;
-  await enviar(ctx, chat, texto, teclado);
+  for (const chat of chats) await enviar(ctx, chat, texto, teclado);
 }
 
 /** Alguém confirmou presença: avisa o líder de adoração e os escaladores.
@@ -147,13 +200,38 @@ export async function avisarConfirmacao(ctx, c, pessoa, dest, quem, antes) {
   const lider = N.vago(c.lider) ? '' : c.lider;
   let lista = [...dest.lista.filter(d => d.papel === 'escalador').map(d => ({ d })), ...(lider ? (dest.porNome.get(N.norm(lider)) || []).map(d => ({ d })) : [])];
   if (voltou) lista.push(...bandaDoCulto(c, dest).ligados);
-  lista = lista.filter(x => x.d.email !== quem.email && x.d.chatId !== (quem.chatId || (dest.lista.find(d => d.email === quem.email) || {}).chatId));
+  const meus = chatsDaPessoa(dest, quem, pessoa.nome);
+  lista = lista.filter(x => x.d.email !== quem.email && !meus.has(x.d.chatId));
   const texto = (voltou ? '🔄 <b>' + N.h(pessoa.nome) + '</b> agora <b>vai poder</b> participar' : '✅ <b>' + N.h(pessoa.nome) + '</b> confirmou presença')
     + '\n' + N.cabecalho(c) + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>' + '\n\n' + N.link(ctx.app, 'ver-' + c.id, 'Ver no app');
   const nomes = [];
   const enviados = await mandarUnico(ctx, lista, () => [texto, null], nomes);
-  if (quem.recibo) await recibo(ctx, c, pessoa, dest, quem, 'sim', nomes);
+  if (quem.recibo || voltou) await recibo(ctx, c, pessoa, dest, quem, 'sim', nomes, quem.extra);
   return { enviados, semTelegram: [] };
+}
+
+/** Fluxos completos (usados pelo botão do Telegram e pela fila do app). */
+export async function naoPossoComo(ctx, c, nome, dest, quem) {
+  const p = N.pessoasCulto(c).get(N.norm(nome));
+  if (!p) return (c.ausencias || {})[N.slugNome(nome)] ? { enviados: 0, semTelegram: [], jaAvisou: true } : { erro: 'Você não está na escala deste culto.' };
+  const pessoa = { nome: p.nome, funcoes: p.funcoes.join(', ') };
+  await ctx.fs.set('confirmacoes/' + c.id + '__' + N.norm(p.nome).replace(/[^a-z0-9]+/g, '-'), { culto: c.id, nome: p.nome, status: 'nao', em: ctx.agora, por: quem.email || '' });
+  await tirarDaEscala(ctx, c.id, p.nome);
+  return avisarAusencia(ctx, c, pessoa, dest, quem);
+}
+export async function confirmarComo(ctx, c, nome, dest, quem) {
+  let p = N.pessoasCulto(c).get(N.norm(nome)), antes = '', extra = '';
+  if (!p && (c.ausencias || {})[N.slugNome(nome)]) {
+    const d = await devolverNaEscala(ctx, c.id, nome);
+    if (d && d.voltou.length) { c = d.culto; p = N.pessoasCulto(c).get(N.norm(nome)); antes = 'nao'; }
+    if (d && d.ocupadas.length) extra = 'Já preenchida por outra pessoa: ' + N.h(d.ocupadas.join(', ')) + '. Fale com o escalador.';
+    if (!p) return { erro: 'Sua função já foi preenchida por outra pessoa. Fale com o escalador.', enviados: 0, semTelegram: [] };
+  }
+  if (!p) return { erro: 'Você não está na escala deste culto.' };
+  const prev = await ctx.fs.get('confirmacoes/' + c.id + '__' + N.norm(p.nome).replace(/[^a-z0-9]+/g, '-'));
+  if (prev && prev.status === 'nao') antes = 'nao';
+  await ctx.fs.set('confirmacoes/' + c.id + '__' + N.norm(p.nome).replace(/[^a-z0-9]+/g, '-'), { culto: c.id, nome: p.nome, status: 'sim', em: ctx.agora, por: quem.email || '' });
+  return avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { ...quem, extra }, antes);
 }
 
 /** Resumo para mostrar a quem disparou. */
@@ -178,14 +256,8 @@ export async function processarFila(ctx, pessoas) {
       const c = n.culto ? await ctx.fs.get('cultos/' + n.culto) : null;
       if (!autor) r = { erro: 'Quem enviou não está cadastrado.' };
       else if (n.culto && !c) r = { erro: 'Culto não encontrado.' };
-      else if (n.tipo === 'confirmou') {
-        const p = c && N.pessoasCulto(c).get(N.norm(autor.nome));
-        r = p ? await avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: autor.id, recibo: true }, n.antes || '') : { erro: 'Você não está na escala deste culto.' };
-      }
-      else if (n.tipo === 'naoposso') {
-        const p = c && N.pessoasCulto(c).get(N.norm(autor.nome));
-        r = p ? await avisarAusencia(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: autor.id }) : { erro: 'Você não está na escala deste culto.' };
-      }
+      else if (n.tipo === 'confirmou') r = await confirmarComo(ctx, c, autor.nome, dest, { email: autor.id, recibo: true });
+      else if (n.tipo === 'naoposso') r = await naoPossoComo(ctx, c, autor.nome, dest, { email: autor.id });
       else if (c ? !podeNoCulto(autor, c) : autor.papel !== 'escalador') r = { erro: c ? 'Só o escalador ou o líder de adoração deste culto podem avisar.' : 'Só o escalador manda aviso para todos.' };
       else {
         const nome = autor.nome || '';

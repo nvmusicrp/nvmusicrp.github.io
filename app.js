@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.4.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.4.0', data:'2026-12-01', itens:['"Não posso" tira o nome da escala: a função fica vaga, com o aviso de quem não pode','"Mudei de ideia" devolve a pessoa à função, se ela ainda estiver vaga']},
   {versao:'2.3.2', data:'2026-12-01', itens:['Minha conta: trocar e remover a foto direto no cartão do perfil']},
   {versao:'2.3.1', data:'2026-12-01', itens:['Escalador coloca foto de quem está na escala mesmo sem cadastro (Membros e acessos e página do líder de adoração)']},
   {versao:'2.3.0', data:'2026-12-01', itens:['Foto no perfil: cada pessoa coloca a sua em Minha conta; o escalador coloca a de qualquer membro','As fotos aparecem na escala, na agenda e nos líderes de adoração']},
@@ -218,12 +219,13 @@ function songRows(c, full){
 }
 function escalaBox(c, full){
   const e = c.escala||{}, q = tipoOf(c) === 'Quarta';
-  const pos = p => { const v = e[p]; if(isVago(v)) return ''; const n = isNenhum(v) ? '—' : v;
+  const aus = {}; for(const a of Object.values(c.ausencias||{})) for(const f of (a.funcoes||[])) aus[f] = a.nome;
+  const pos = p => { const v = e[p]; if(isVago(v)) return aus[p] ? '<div class="pos"><span>'+esc(p)+'</span><b class="nao">vaga · '+esc(aus[p])+' não pode</b></div>' : ''; const n = isNenhum(v) ? '—' : v;
     return '<div class="pos'+(isMe(v)?' me':'')+'"><span>'+esc(p)+'</span><b>'+esc(n)+(full&&!isNenhum(v)?marcaConf(c.id,v):'')+'</b></div>'; };
-  const vagas = POS.filter(p=>isVago(e[p]) && !(q && (p==='Guitarra' || VOCAL.includes(p))));
-  return '<p class="lider'+(isMe(c.lider)?' me':'')+'">Líder de adoração: <b>'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider):'a definir')+'</b>'+(full&&c.lider&&!isNenhum(c.lider)?marcaConf(c.id,c.lider):'')+'</p>'
+  const vagas = POS.filter(p=>isVago(e[p]) && !aus[p] && !(q && (p==='Guitarra' || VOCAL.includes(p))));
+  return '<p class="lider'+(isMe(c.lider)?' me':'')+'">Líder de adoração: <b>'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider):'a definir')+'</b>'+(!c.lider&&aus['Líder de adoração']?' <span class="nao">('+esc(aus['Líder de adoração'])+' não pode)</span>':'')+(full&&c.lider&&!isNenhum(c.lider)?marcaConf(c.id,c.lider):'')+'</p>'
     +'<div class="esc"><div><h3>Banda</h3>'+BANDA.map(pos).join('')+'</div>'
-    +(VOCAL.some(p=>!isVago(e[p]))?'<div><h3>Vocal</h3>'+VOCAL.map(pos).join('')+'</div>':'')+'</div>'
+    +(VOCAL.some(p=>!isVago(e[p])||aus[p])?'<div><h3>Vocal</h3>'+VOCAL.map(pos).join('')+'</div>':'')+'</div>'
     +(vagas.length?'<p class="sem">Sem escalado: '+esc(vagas.join(', '))+'</p>':'');
 }
 const AVC = [['#e9e7ff','#5b5be6'],['#ffe7e1','#d4553f'],['#dff5ef','#13866d'],['#fff1d3','#a8701a'],['#e3eeff','#2f63cf'],['#fbe4f2','#b9397f']];
@@ -272,12 +274,14 @@ function viewCulto(id){
   const c = cultos.find(x=>x.id===id);
   if(!c) return '<a class="back" href="#agenda">← Agenda</a><div class="card empty"><h1>Culto não encontrado</h1><p class="muted">Pode ter sido apagado.</p></div>';
   const meus = pessoasDe(c).filter(isMe), r = R(c), n = nMus(c), pl = safeUrl(r.playlist);
+  const minhaAus = Object.values(c.ausencias||{}).find(a=>isMe(a.nome));
   const futuro = c.data >= today(), atras = !n && futuro && today() > prazo(c);
   return '<div class="dhero"><div class="dtop"><a href="#agenda" aria-label="Voltar">←</a><span>'+esc(titleOf(c))+'</span></div>'
     +'<div class="ddate">'+esc(fmtBig(c.data))+'</div><div class="dtime">'+esc(cap(D(c.data).toLocaleDateString('pt-BR',{weekday:'long'})))+(c.hora?' · '+esc(hm(c.hora)):'')+(c.chegada?' · chegada '+esc(hm(c.chegada)):'')+'</div></div>'
     +'<div class="dperson">'+av(c.lider||'?','lg')+'<div style="padding-bottom:6px"><div class="nm">'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider).replace('class="lnk"','class="lnk" style="color:inherit"'):'Líder a definir')+'</div><div class="rl">Líder de adoração</div></div></div>'
     +(c.extra&&tipoOf(c)!=='Especial'?'<div style="margin-top:8px"><span class="tag" style="background:var(--key)">'+esc(c.extra)+'</span></div>':'')
     +'<h2>Escala</h2><div class="card">'+escalaBox(c, true)
+    +(minhaAus&&!meus.length&&canMember&&futuro?'<div class="card" style="margin-bottom:14px"><p style="margin:0">Você avisou que <b>não pode</b> neste culto ('+esc((minhaAus.funcoes||[]).join(', '))+'). A função ficou vaga.</p><div class="btns"><button class="btn pri" data-voltar="'+esc(c.id)+'" data-nome="'+esc(minhaAus.nome)+'">'+(delArm==='v|'+c.id?'Toque de novo para voltar':'Mudei de ideia, consigo ir')+'</button></div></div>':'')
     +(meus.length&&canMember&&futuro?'<div class="btns">'+(confirmado(c.id,meus[0])?'<button class="btn" data-conf="0">✓ Presença confirmada · desfazer</button><button class="btn" data-conf="n">Não vou poder</button>':naoPode(c.id,meus[0])?'<button class="btn" data-conf="0">✗ Avisei que não posso · desfazer</button><button class="btn pri" data-conf="1">Vou poder, confirmar</button>':'<button class="btn pri" data-conf="1">Confirmar minha presença</button><button class="btn" data-conf="n">Não posso</button>')+'</div>':'')
     +(!eu?'<p class="sem">Toque no seu perfil, no topo, e escolha seu nome para ver seu lugar destacado e confirmar presença.</p>':'')
     +'<div class="btns">'+(isAdmin?'<a class="btn" href="#escala-'+esc(c.id)+'">Editar escala</a>':'')+'<button class="btn" data-copy="esc">Copiar escala</button></div></div>'
@@ -921,12 +925,15 @@ app.addEventListener('click', async e=>{
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
+  if(b.dataset.voltar){ const cid = b.dataset.voltar, nome = b.dataset.nome; if(delArm !== 'v|'+cid){ delArm = 'v|'+cid; render(); return; } delArm = null; b.disabled = true;
+    if(await guarded(()=>setConf(cid, nome, 'sim'))){ if(tgCfg && tgCfg.bot) enviarNotif('confirmou', cid, {campos:{antes:'nao'}, msg:'Pronto! Você voltou para a escala.'}); else { toast('Confirmado. Peça ao escalador para colocar seu nome de volta.'); render(); } } else render();
+    return; }
   if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const v = b.dataset.conf;
     if(v==='n'){
       const k = 'nao|'+c.id; if(delArm !== k){ delArm = k; b.textContent = 'Toque de novo: avisar que não posso'; return; }
       delArm = null; b.disabled = true;
       if(await guarded(()=>setConf(c.id, n, 'nao'))){
-        if(tgCfg && tgCfg.bot) enviarNotif('naoposso', c.id); else { toast('Anotado: você não pode neste culto.'); render(); }
+        if(tgCfg && tgCfg.bot) enviarNotif('naoposso', c.id, {msg:'Anotado. Seu nome saiu da escala e o escalador foi avisado.'}); else { toast('Anotado: você não pode neste culto.'); render(); }
       } else render();
       return;
     }

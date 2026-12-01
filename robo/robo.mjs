@@ -267,25 +267,23 @@ async function tratarBotao(q, ctx) {
   if (acao === 'c1' || acao === 'c0') {
     const c = await ctx.fs.get('cultos/' + valor);
     if (!c) return aviso('Esse culto não existe mais.', true);
-    const p = N.pessoasCulto(c).get(N.norm(meu.nome));
-    if (!p) return aviso('Você não está na escala desse culto.', true);
-    const id = confId(c.id, p.nome);
     const linha = q.message.reply_markup && q.message.reply_markup.inline_keyboard || [];
     const novaLinha = acao === 'c1'
       ? [{ text: '✅ Confirmado · ' + N.dataCurta(c.data) + ' — não posso mais', callback_data: 'c0|' + c.id }]
       : [{ text: '❌ Avisado · ' + N.dataCurta(c.data) + ' — consigo ir', callback_data: 'c1|' + c.id }];
     const teclado = { inline_keyboard: linha.map(l => l.some(b => String(b.callback_data || '').endsWith('|' + c.id)) ? novaLinha : l) };
-    const antes = await ctx.fs.get('confirmacoes/' + id);
+    const quem = { email: meu.email, chatId };
     if (acao === 'c1') {
-      await A.avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: meu.email, chatId }, antes && antes.status === 'nao' ? 'nao' : '');
-      await ctx.fs.set('confirmacoes/' + id, { culto: c.id, nome: p.nome, status: 'sim', em: ctx.agora, por: meu.email });
+      const r = await A.confirmarComo(ctx, c, meu.nome, dest, quem);
+      if (r.erro) return aviso(r.erro, true);
       await trocarBotoes(teclado);
       return aviso('Presença confirmada ✅');
     }
-    await ctx.fs.set('confirmacoes/' + id, { culto: c.id, nome: p.nome, status: 'nao', em: ctx.agora, por: meu.email });
-    const r = await A.avisarAusencia(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: meu.email, chatId });
+    const r = await A.naoPossoComo(ctx, c, meu.nome, dest, quem);
+    if (r.erro) return aviso(r.erro, true);
     await trocarBotoes(teclado);
-    return aviso(r.enviados ? 'Ok! Avisamos o escalador, o líder de adoração e a banda (' + r.enviados + ').' : 'Ok, anotado no app.');
+    if (r.jaAvisou) return aviso('Você já tinha avisado que não pode.');
+    return aviso('Ok! Seu nome saiu da escala e avisamos ' + r.enviados + ' pessoa(s).');
   }
 
   // Cobrar pendentes (botão do /pendentes)

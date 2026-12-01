@@ -39,9 +39,9 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 
 | Coleção / doc | Conteúdo | Quem grava |
 |---|---|---|
-| `cultos/{id}` | `{tipo, extra, data:'AAAA-MM-DD', hora:'HH:MM', chegada, lider, escala:{Teclado, Guitarra, Violão, Baixo, Bateria, 'Vocal 1','Vocal 2','Vocal 3'}, atualizado}`. id = `c{data}-{manha\|noite\|quarta\|slug-do-evento}` | escalador |
+| `cultos/{id}` | `{tipo, extra, data:'AAAA-MM-DD', hora:'HH:MM', chegada, lider, escala:{Teclado, Guitarra, Violão, Baixo, Bateria, 'Vocal 1','Vocal 2','Vocal 3'}, ausencias?:{slug:{nome,funcoes[],em}}, atualizado}`. `ausencias` é gravado pelo robô quando alguém diz "não posso". id = `c{data}-{manha\|noite\|quarta\|slug-do-evento}` | escalador |
 | `repertorios/{idDoCulto}` | `{musicas:[{nome,tom,link}], playlist, obs, data, titulo, lider, atualizado, por}` | integrante+ |
-| `confirmacoes/{idCulto}__{slug-nome}` | `{culto, nome, em, por}` | integrante+ |
+| `confirmacoes/{idCulto}__{slug-nome}` | `{culto, nome, status:'sim'\|'nao', em, por}` (sem status = sim) | integrante+ |
 | `acervo/{m-slug-do-titulo}` | `{nome, artista, tom, categoria(classe), andamento, idade, tema, lideres:[], num, link, cifra, obs}` | escalador |
 | `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
 | `config/acesso` | `{consultaAberta:bool}` | escalador |

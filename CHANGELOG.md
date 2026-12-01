@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## App 2.4.0 + Robô 3.6 — 01/12/2026
+- "Não posso" (app ou Telegram) tira o nome da escala: o robô deixa a função vaga e anota em
+  cultos/{id}.ausencias {slug: {nome, funcoes[], em}}. O app mostra "vaga · Fulano não pode".
+- "Mudei de ideia" (botão no app ou no Telegram) devolve a pessoa às funções que continuam vagas;
+  se alguém já ocupou, o recibo avisa.
+- Recibo vai também para o Telegram da pessoa ligado por outra conta com o mesmo nome.
+- O robô atualiza o que já "viu" (privado/telegram) para a rodada não repetir esses avisos.
+
 ## App 2.3.2 — 01/12/2026
 - Minha conta: o cartão "Sua foto" saiu; Trocar foto e Remover ficam no cartão do perfil, ao lado de Sair,
   e o avatar do perfil também abre a troca de foto.

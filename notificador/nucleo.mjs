@@ -45,6 +45,14 @@ export function horario(c) {
   return p.length ? h(p.join(' · ')) : '';
 }
 
+export const slugNome = n => norm(n).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+/** Fotografia de um culto no formato que o robô guarda para comparar depois. */
+export function snapCulto(c) {
+  const snap = { d: c.data, t: tituloDe(c), p: {} };
+  for (const [k, v] of pessoasCulto(c)) snap.p[k] = { n: v.nome, f: v.funcoes.join(', ') };
+  return snap;
+}
+
 /** Pessoas de um culto: Map nome normalizado -> {nome, funcoes[]} */
 export function pessoasCulto(c) {
   const m = new Map();
