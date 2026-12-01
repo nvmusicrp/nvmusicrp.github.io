@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.5.0', data:'2026-12-01', itens:['App mais leve: o histórico e o acervo carregam só quando você abre essas telas','Funciona sem internet com os últimos dados baixados','Apelidos: o escalador cadastra outros nomes da pessoa na escala','Minha conta reorganizada','Toda segunda, o escalador recebe no Telegram um backup completo (ou peça com /backup)']},
   {versao:'2.4.0', data:'2026-12-01', itens:['"Não posso" tira o nome da escala: a função fica vaga, com o aviso de quem não pode','"Mudei de ideia" devolve a pessoa à função, se ela ainda estiver vaga']},
   {versao:'2.3.2', data:'2026-12-01', itens:['Minha conta: trocar e remover a foto direto no cartão do perfil']},
   {versao:'2.3.1', data:'2026-12-01', itens:['Escalador coloca foto de quem está na escala mesmo sem cadastro (Membros e acessos e página do líder de adoração)']},
@@ -95,7 +96,51 @@ let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null
 let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '', notifTxt = {}, notifEnviando = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
 let cultos = [], reps = {}, confs = [], config = null, acervo = [];
-let fotos = {}, fotoAlvo = '';   // fotos: slug do nome -> imagem (data URL, ~20 KB)
+let fotos = {}, fotoAlvo = '';
+// Leituras do banco (plano grátis = 50 mil/dia): ao vivo só o período recente; histórico e acervo
+// vêm do cache do aparelho e vão ao servidor no máximo 1 vez por semana.
+const CORTE_DIAS = 60;
+let cRec = [], cHist = [], rRec = {}, rHist = {}, fRec = [], fHist = [];
+const hist = {estado:'nao'};   // nao | carregando | ok
+let acervoEstado = 'nao', memEdit = '';
+const corteData = () => { const d = new Date(); d.setDate(d.getDate()-CORTE_DIAS); return iso(d); };
+const corteMs = () => Date.now() - (CORTE_DIAS+60)*86400000;
+function juntar(){
+  const m = new Map(cHist.map(c=>[c.id,c])); for(const c of cRec) m.set(c.id,c); cultos = [...m.values()];
+  reps = {...rHist, ...rRec};
+  const n = new Map(fHist.map(x=>[x.id,x])); for(const x of fRec) n.set(x.id,x); confs = [...n.values()];
+}
+async function lerCacheOuServidor(q, chave, dias, forcar){
+  let em = 0; try{ em = +(localStorage.getItem('cache:'+chave)||0); }catch(e){}
+  if(mode === 'firebase' && !forcar && Date.now()-em < dias*86400000){ try{ const s = await q.get({source:'cache'}); if(!s.empty) return s; }catch(e){} }
+  const s = await q.get(); try{ localStorage.setItem('cache:'+chave, String(Date.now())); }catch(e){}
+  return s;
+}
+const precisaHist = r => !['agenda','conta','eu','avisos','membros',''].includes(r);
+async function carregarHistorico(forcar){
+  if(!db || hist.estado === 'carregando' || (hist.estado === 'ok' && !forcar)) return;
+  hist.estado = 'carregando';
+  try{
+    const [sc, sr, sf] = await Promise.all([
+      lerCacheOuServidor(db.collection('cultos').where('data','<',corteData()), 'hist-cultos', 7, forcar),
+      lerCacheOuServidor(db.collection('repertorios'), 'hist-reps', 7, forcar),
+      lerCacheOuServidor(db.collection('confirmacoes').where('em','<',corteMs()), 'hist-confs', 7, forcar)]);
+    cHist = sc.docs.map(d=>({id:d.id, ...d.data()}));
+    rHist = {}; for(const d of sr.docs) rHist[d.id] = d.data();
+    fHist = sf.docs.map(d=>({id:d.id, ...d.data()}));
+    hist.estado = 'ok'; juntar();
+  }catch(e){ console.error('histórico', e); hist.estado = 'nao'; }
+  const r = route();
+  if((r.startsWith('rep-') && !draft) || (r.startsWith('escala-') && !edraft)) onHash();
+  else if(loaded && !(draft || edraft || cfgDraft || mdraft || impBusy)) render();
+}
+async function carregarAcervo(forcar){
+  if(!db || acervoEstado === 'carregando') return;
+  acervoEstado = 'carregando';
+  try{ const s = await lerCacheOuServidor(db.collection('acervo'), 'acervo', 7, forcar); acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; }
+  catch(e){ console.error('acervo', e); acervoEstado = 'nao'; }
+  if(loaded && !(draft || edraft || cfgDraft || mdraft || impBusy)) render();
+}   // fotos: slug do nome -> imagem (data URL, ~20 KB)
 let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
 const transp = {};
 let draft = null, edraft = null, cfgDraft = null, delArm = null, libQ = '', soMeus = false;
@@ -103,7 +148,9 @@ let mesSel = today().slice(0,7), anoSel = today().slice(0,4), ldAno = 'tudo', ld
 const LS = 'escala-louvor-v3', LSEU = 'escala-louvor-eu';
 let eu = ''; try{ eu = localStorage.getItem(LSEU) || ''; }catch(e){}
 let euManual = !!eu;
-const isMe = n => eu && norm(n) === norm(eu);
+// Nomes que identificam você na escala: o nome do cadastro e os apelidos (ou, sem cadastro, o escolhido)
+const meusNomes = () => membro && membro.nome ? [membro.nome, ...(membro.apelidos||[])] : (eu ? [eu] : []);
+const isMe = n => !!n && meusNomes().some(x => norm(x) === norm(n));
 const papelDe = c => { if(!eu) return []; const r = []; if(isMe(c.lider)) r.push('Líder'); for(const p of POS) if(isMe((c.escala||{})[p])) r.push(p); return r; };
 const newId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const R = c => reps[c.id] || {musicas:[], playlist:'', obs:''};
@@ -125,9 +172,16 @@ function LocalDB(chave){
     onSnapshot: (cb)=>{ const o = {doc:p, cb}; ouvintes.push(o); setTimeout(()=>cb(snapDoc(p)),0); return ()=>ouvintes.splice(ouvintes.indexOf(o),1); }});
   const api = {
     doc: ref,
-    collection: (c) => ({path:c, doc:(id)=>ref(c+'/'+(id||newId())),
-      onSnapshot:(cb)=>{ const o = {col:c, cb}; ouvintes.push(o); setTimeout(()=>cb(snapCol(c)),0); return ()=>ouvintes.splice(ouvintes.indexOf(o),1); },
-      get: async()=>snapCol(c)}),
+    collection: (c) => {
+      const consulta = (filtros) => {
+        const passa = v => filtros.every(([f,op,x]) => { const y = v && v[f]; if(y === undefined) return false; return op==='>=' ? y >= x : op==='<' ? y < x : op==='==' ? y === x : op==='>' ? y > x : op==='<=' ? y <= x : true; });
+        const snap = () => { const s = snapCol(c); const docs = s.docs.filter(d=>passa(d.data())); return {...s, docs, size:docs.length, empty:!docs.length}; };
+        return {where:(f,op,x)=>consulta([...filtros,[f,op,x]]),
+          onSnapshot:(cb)=>{ const o = {col:c, cb:()=>cb(snap())}; ouvintes.push(o); setTimeout(()=>cb(snap()),0); return ()=>ouvintes.splice(ouvintes.indexOf(o),1); },
+          get: async()=>snap()};
+      };
+      return {path:c, doc:(id)=>ref(c+'/'+(id||newId())), ...consulta([])};
+    },
     batch: () => { const ops = []; return {set:(r,v)=>ops.push(()=>{ dados[r.path] = JSON.parse(JSON.stringify(v)); }), delete:(r)=>ops.push(()=>{ delete dados[r.path]; }), commit: async()=>{ ops.forEach(f=>f()); salvar(); avisar(); }}; },
     _limpar: () => { dados = {}; salvar(); avisar(); }
   };
@@ -229,7 +283,7 @@ function escalaBox(c, full){
     +(vagas.length?'<p class="sem">Sem escalado: '+esc(vagas.join(', '))+'</p>':'');
 }
 const AVC = [['#e9e7ff','#5b5be6'],['#ffe7e1','#d4553f'],['#dff5ef','#13866d'],['#fff1d3','#a8701a'],['#e3eeff','#2f63cf'],['#fbe4f2','#b9397f']];
-function av(n, cls){ const f = fotos[slug(n||'')]; if(f) return '<img class="avt '+(cls||'')+'" src="'+esc(f)+'" alt="" aria-hidden="true">';
+function av(n, cls){ const f = fotos[slug(n||'')]; if(f && /^data:image\/(jpeg|png|webp);base64,/.test(f)) return '<img class="avt '+(cls||'')+'" src="'+esc(f)+'" alt="" aria-hidden="true">';
   const s = String(n||'?'); let h = 0; for(const ch of norm(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; const [bg,fg] = AVC[h % AVC.length];
   const ini = s.split(/\s+/).filter(w=>w && !/^(d[aeo]s?)$/i.test(w)).map(w=>w[0]).slice(0,2).join('').toUpperCase();
   return '<span class="avt '+(cls||'')+'" style="background:'+bg+';color:'+fg+'" aria-hidden="true">'+esc(ini||'?')+'</span>'; }
@@ -296,7 +350,7 @@ function viewCulto(id){
 }
 /* ---------- Avisar pelo Telegram (escalador ou líder do culto) ---------- */
 const NOTIF = [['escala','📣 Escala'],['repertorio','🎵 Repertório'],['lembrete','⏰ Lembrete'],['cobrar','🔔 Cobrar confirmação']];
-function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (isAdmin || (canMember && c && c.lider && membro && norm(membro.nome) === norm(c.lider)))); }
+function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (isAdmin || (canMember && c && c.lider && membro && isMe(c.lider)))); }
 function botaoNotif(tipo, rotulo, cid, extra){
   const k = tipo+'|'+cid, armado = delArm === 'n:'+k;
   return '<button class="btn'+(extra||'')+'" data-notif="'+tipo+'" data-cid="'+esc(cid)+'"'+(notifEnviando===k?' disabled':'')+'>'+(notifEnviando===k?'Enviando…':armado?'Toque de novo para enviar':rotulo)+'</button>';
@@ -476,7 +530,8 @@ function viewAcervo(){
   const cats = uniq(m=>[m.categoria]), ands = ['Rápida','Média','Lenta'].filter(a=>acervo.some(m=>m.andamento===a)), lids = uniq(m=>lidList(m));
   const chipRow = (lbl, attr, cur, vals) => vals.length ? '<div class="chips" style="align-items:center"><span class="muted" style="font-size:13px;font-weight:600;width:84px">'+lbl+'</span><button class="chip'+(cur?'':' on')+'" data-'+attr+'="">Todas</button>'+vals.map(v=>'<button class="chip'+(cur===v?' on':'')+'" data-'+attr+'="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>' : '';
   const NOMES = Object.fromEntries(ACF);
-  return '<h1>Músicas</h1><p class="sub">Acervo da igreja: '+acervo.length+' músicas para consultar e usar na montagem dos repertórios.</p>'
+  return '<h1>Músicas</h1><p class="sub">Acervo da igreja: '+(acervoEstado==='carregando'&&!acervo.length?'carregando…':acervo.length+' músicas para consultar e usar na montagem dos repertórios.')
+    +(!isAdmin&&mode==='firebase'?' <button class="lnk" id="acatualizar" style="border:0;background:none;padding:0;cursor:pointer">Atualizar lista</button>':'')+'</p>'
     +'<input id="acq" type="search" placeholder="Buscar por música, artista ou categoria" value="'+esc(acQ)+'" aria-label="Buscar no acervo">'
     +chipRow('Classe','accat',acCat,cats)+chipRow('Andamento','acand',acAnd,ands)+chipRow('Ministrada por','aclid',acLid,lids)
     +'<div class="card list" id="acbox" style="margin-top:12px">'+acRows()+'</div>'
@@ -543,7 +598,7 @@ function viewLogin(){
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
   const item = (ico, t) => '<li><span class="li-ico">'+ico+'</span>'+t+'</li>';
   return '<section class="login">'
-    +'<div class="capa"><img src="capa.jpg?v=1" alt="Equipe do '+esc(nome)+'" onerror="this.remove()">'
+    +'<div class="capa"><img src="capa.jpg?v=1" alt="Equipe do '+esc(nome)+'" data-somecapa>'
     +'<div class="capa-txt"><span class="capa-tag">Ministério de Música</span><h1>'+esc(nome)+'</h1><p>Escala, repertórios e avisos do louvor em um só lugar.</p></div></div>'
     +'<div class="card logincard">'
     +'<button class="btn gbtn" id="entrar">'+G+'<span>Entrar com Google</span></button>'
@@ -614,7 +669,7 @@ function cardTelegram(){
 }
 function viewConta(){
   const ps = pessoas();
-  return '<h1>Minha conta</h1>'
+  return '<h1>Minha conta</h1><h2>Meu perfil</h2>'
     +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+(fotoPropria()?'<button class="fotobtn" data-foto="'+esc(membro.nome)+'" title="Trocar foto">'+av(membro.nome)+'<span class="cam">📷</span></button>':av(eu||(authUser&&authUser.displayName)||'?'))+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
     +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
     +(authUser?'<div class="btns">'+(fotoPropria()?botoesFoto(membro.nome):'')+'<button class="btn" id="sair">Sair</button></div>':'')+'</div>'
@@ -623,20 +678,21 @@ function viewConta(){
       +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
       +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
       +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill">›</span></a></div>':'')
-    +'<h2>Quem sou eu na escala?</h2><p class="sub">Escolha seu nome para o app destacar seus cultos e funções'+(membro&&membro.nome?' (padrão: '+esc(membro.nome)+')':'')+'.</p>'
+    +(membro&&membro.nome?'':'<h2>Quem sou eu na escala?</h2><p class="sub">Escolha seu nome para o app destacar seus cultos e funções'+(membro&&membro.nome?' (padrão: '+esc(membro.nome)+')':'')+'.</p>'
     +'<input id="euq" type="search" placeholder="Buscar seu nome" aria-label="Buscar seu nome"><div class="pick" id="pick">'+ps.map(n=>'<button data-eu="'+esc(n)+'"'+(isMe(n)?' style="border:2px solid var(--acc)"':'')+'>'+esc(n)+'</button>').join('')+'</div>'
-    +'<div class="btns"><button class="btn" data-eu="">'+(eu?'Não estou na escala':'Só quero consultar')+'</button></div>'
-    +'<h2>Novidades</h2><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
+    +'<div class="btns"><button class="btn" data-eu="">'+(eu?'Não estou na escala':'Só quero consultar')+'</button></div>')
+    +'<h2>Sobre o app</h2><p class="sub" style="margin-top:-6px">Versão '+APP_VERSION+'</p><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
 }
 function viewMembros(){
   const nomes = pessoas();
-  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+(m.nome?'<button class="fotobtn" data-foto="'+esc(m.nome)+'" title="Trocar foto de '+esc(m.nome)+'">'+av(m.nome)+'<span class="cam">📷</span></button>':av(m.id))+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</div></div></div>'
+  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+(m.nome?'<button class="fotobtn" data-foto="'+esc(m.nome)+'" title="Trocar foto de '+esc(m.nome)+'">'+av(m.nome)+'<span class="cam">📷</span></button>':av(m.id))+'<div><button class="lnk" data-editarm="'+esc(m.id)+'" style="border:0;background:none;padding:0;cursor:pointer;font:inherit;font-weight:600;text-align:left">'+esc(m.nome||'(sem nome)')+' ✎</button><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+((m.apelidos||[]).length?' · também: '+esc(m.apelidos.join(', ')):'')+'</div></div></div>'
     +'<div style="display:flex;gap:6px;align-items:center"><select data-papel="'+esc(m.id)+'" aria-label="Perfil de '+esc(m.nome||m.id)+'" style="min-height:40px;width:auto">'+Object.keys(PAPEIS).map(p=>'<option value="'+p+'"'+(m.papel===p?' selected':'')+'>'+PAPEIS[p]+'</option>').join('')+'</select>'
     +(authUser&&m.id===authUser.email.toLowerCase()?'':'<button class="ico" data-rmembro="'+esc(m.id)+'" aria-label="Remover">'+(delArm==='m:'+m.id?'?':'✕')+'</button>')+'</div></div>';
   return '<a class="back" href="#conta">← Minha conta</a><h1>Membros e acessos</h1><p class="sub">Cada pessoa entra com a conta Google. O e-mail cadastrado aqui define o que ela pode fazer.</p>'
     +(pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
     +'<div><label for="mb-nome" style="margin-top:0">Nome como aparece na escala</label><input id="mb-nome" list="pesl2" placeholder="Ex.: Maria Souza"></div></div>'
+    +'<label for="mb-apelidos">Outros nomes na escala (opcional)</label><input id="mb-apelidos" placeholder="Ex.: Mari, Maria S. — separe por vírgula">'
     +'<label>Perfil</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
     +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+nomes.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
     +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem está na lista abaixo vê o app.</p></div>'
@@ -811,10 +867,17 @@ function baixarArquivo(nome, conteudo, tipo){
   const url = URL.createObjectURL(new Blob([conteudo], {type:tipo}));
   const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 2000);
 }
-function exportarBackup(){
-  const b = {app:'escala-louvor', schema:SCHEMA_VERSION, versaoApp:APP_VERSION, exportadoEm:new Date().toISOString(),
-    cultos, repertorios:reps, acervo, config, membros:isAdmin?membros:[]};
-  baixarArquivo('backup-escala-'+today()+'.json', JSON.stringify(b, null, 1), 'application/json');
+async function exportarBackup(){
+  toast('Preparando o backup…', 8000);
+  try{
+    const todos = async c => (await db.collection(c).get()).docs.map(d=>({id:d.id, ...d.data()}));
+    const [cs, rs, ac, cf] = await Promise.all([todos('cultos'), todos('repertorios'), todos('acervo'), todos('confirmacoes')]);
+    const repertorios = {}; for(const r of rs){ const {id, ...x} = r; repertorios[id] = x; }
+    const b = {app:'escala-louvor', schema:SCHEMA_VERSION, versaoApp:APP_VERSION, exportadoEm:new Date().toISOString(),
+      cultos:cs, repertorios, acervo:ac, config, confirmacoes:cf, membros:isAdmin?membros:[]};
+    baixarArquivo('backup-escala-'+today()+'.json', JSON.stringify(b, null, 1), 'application/json');
+    toast('Backup baixado');
+  }catch(e){ console.error(e); toast('Não consegui gerar o backup. Tente de novo.', 5000); }
 }
 
 /* ---------- Versão e manutenção ---------- */
@@ -845,7 +908,7 @@ async function verificarVersao(){
     if(v && v.versao && v.versao !== APP_VERSION){ novaVersao = v; mostrarBanner(); } }catch(e){}
 }
 function mostrarBanner(){
-  let b = $('#upd'); if(!b){ b = document.createElement('div'); b.id = 'upd'; b.className = 'updbar'; document.body.appendChild(b); }
+  let b = $('#upd'); if(!b){ b = document.createElement('div'); b.id = 'upd'; b.className = 'updbar'; document.querySelector('main').prepend(b); }
   b.innerHTML = '<span>Nova versão '+esc(novaVersao.versao)+' disponível</span><button class="btn pri" id="recarregar2">Atualizar</button>';
   b.querySelector('button').onclick = ()=>location.reload();
 }
@@ -862,6 +925,8 @@ function render(){
   const rt = (mode === 'local' ? 'Demo · ' : '') + (PAPEIS[papel] || ''); $('#role').textContent = rt; $('#role').hidden = !PAPEIS[papel];
   if(fase === 'login'){ app.innerHTML = viewLogin(); return; }
   if(fase === 'pendente'){ app.innerHTML = viewPendente(); return; }
+  if(loaded && precisaHist(r) && hist.estado === 'nao') carregarHistorico();
+  if(loaded && !isAdmin && acervoEstado === 'nao' && (r==='musicas' || r.startsWith('musica-') || r.startsWith('rep-') || r.startsWith('ver-'))) carregarAcervo();
   if(!loaded){ app.innerHTML = '<p class="muted">'+(slow?'Os dados ainda não chegaram. Verifique a conexão; a página continua tentando.':'Carregando…')+'</p>'; return; }
   let h;
   if((r === 'membros' || r.startsWith('importar-') || r === 'sistema') && !isAdmin){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Área de quem monta a escala.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
@@ -879,6 +944,7 @@ function render(){
     app.innerHTML = h; return;
   }
   h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? viewLideres() : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
+  if(precisaHist(r) && hist.estado === 'carregando' && (r==='historico'||r==='lideres'||r.startsWith('lider-'))) h = '<p class="muted" style="margin:0 0 10px">Carregando o histórico…</p>' + h;
   h += '<p class="note">'+(mode==='firebase'?'Atualiza em tempo real para todos · versão '+APP_VERSION:'Modo demonstração: os dados ficam só neste navegador · versão '+APP_VERSION)+'</p>';
   app.innerHTML = h;
 }
@@ -966,6 +1032,9 @@ app.addEventListener('click', async e=>{
       i.addEventListener('change', ()=>{ const f = i.files && i.files[0]; i.value = ''; if(f && fotoAlvo) salvarFoto(fotoAlvo, f); }); }
     i.click(); return; }
   if(b.dataset.semfoto){ const n = b.dataset.semfoto, k = 'f:'+slug(n); if(!podeFoto(n)) return; if(delArm !== k){ delArm = k; render(); return; } delArm = null; if(await guarded(()=>db.doc('fotos/'+slug(n)).delete(), 'Foto removida')){ delete fotos[slug(n)]; render(); } return; }
+  if(b.id === 'acatualizar'){ toast('Atualizando a lista…'); carregarAcervo(true); return; }
+  if(b.dataset.editarm){ const m = membros.find(x=>x.id===b.dataset.editarm); if(!m) return; $('#mb-email').value = m.id; $('#mb-nome').value = m.nome||''; $('#mb-apelidos').value = (m.apelidos||[]).join(', ');
+    const rb = app.querySelector('input[name=mb-papel][value="'+(m.papel||'integrante')+'"]'); if(rb) rb.checked = true; $('#mbf').scrollIntoView({behavior:'smooth', block:'center'}); toast('Edite e toque em Adicionar para salvar'); return; }
   if(b.id === 'tgconectar'){
     const a = new Uint8Array(12); crypto.getRandomValues(a);
     const cod = Array.from(a, x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
@@ -1041,7 +1110,9 @@ app.addEventListener('submit', async e=>{
   if(e.target.id === 'mbf'){
     const email = $('#mb-email').value.trim().toLowerCase(), nome = $('#mb-nome').value.trim(), p = (app.querySelector('input[name=mb-papel]:checked')||{}).value || 'integrante';
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast('Informe um e-mail válido'); return; }
-    if(await guarded(()=>gravarLote([{path:'membros/'+email, data:{nome, papel:p, email, em:Date.now()}}, {path:'pedidos/'+email, apagar:true}]), 'Pessoa adicionada')){ e.target.reset(); }
+    const apelidos = ($('#mb-apelidos').value||'').split(',').map(x=>x.trim()).filter(x=>x && norm(x)!==norm(nome));
+    const existe = membros.some(m=>m.id===email);
+    if(await guarded(()=>gravarLote([{path:'membros/'+email, data:{nome, papel:p, email, apelidos, em:Date.now()}}, {path:'pedidos/'+email, apagar:true}]), existe?'Cadastro atualizado':'Pessoa adicionada')){ e.target.reset(); }
     return;
   }
   const btn = e.target.querySelector('[type=submit]');
@@ -1100,12 +1171,14 @@ function assinar(){
   const ready = (fresh) => { const first = !loaded; if(gotC && gotR) loaded = true; if(fresh){ clearTimeout(timer); slow = false; } if(first && loaded) onHash(); else if(loaded && !editing()) render(); };
   const falha = (q) => (e) => { console.error(q, e); };
   const on = (ref, cb, q) => unsubs.push(ref.onSnapshot(cb, falha(q)));
-  on(db.collection('cultos'), s=>{ cultos = s.docs.map(d=>({id:d.id, ...d.data()})); gotC = true; ready(!s.metadata.fromCache); }, 'cultos');
-  on(db.collection('repertorios'), s=>{ const m = {}; for(const d of s.docs) m[d.id] = d.data(); reps = m; gotR = true; ready(!s.metadata.fromCache); }, 'repertorios');
+  cRec = []; cHist = []; rRec = {}; rHist = {}; fRec = []; fHist = []; hist.estado = 'nao'; acervoEstado = 'nao';
+  on(db.collection('cultos').where('data','>=',corteData()), s=>{ cRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); gotC = true; ready(!s.metadata.fromCache); }, 'cultos');
+  on(db.collection('repertorios').where('data','>=',corteData()), s=>{ const m = {}; for(const d of s.docs) m[d.id] = d.data(); rRec = m; juntar(); gotR = true; ready(!s.metadata.fromCache); }, 'repertorios');
   const re = () => { if(loaded && !editing()) render(); };
-  on(db.collection('confirmacoes'), s=>{ confs = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'confirmacoes');
+  on(db.collection('confirmacoes').where('em','>=',corteMs()), s=>{ fRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); re(); }, 'confirmacoes');
   on(db.collection('fotos'), s=>{ const f = {}; s.docs.forEach(d=>{ const x = d.data(); if(x && x.img) f[d.id] = x.img; }); fotos = f; re(); }, 'fotos');
-  on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'acervo');
+  if(isAdmin) on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; re(); }, 'acervo');   // quem edita o acervo vê ao vivo
+
   on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
   on(db.doc('meta/app'), s=>{
     if(!s.exists && isAdmin){ meta = {schema:SCHEMA_VERSION}; db.doc('meta/app').set({schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}).catch(()=>{}); }
@@ -1147,11 +1220,14 @@ async function entrar(u){
     }
   }
   membro = m; papel = m.papel || 'consulta'; aplicaPapel();
-  if(!euManual && m.nome) eu = m.nome;
+  if(m.nome){ eu = m.nome; euManual = false; try{ localStorage.removeItem(LSEU); }catch(e){} }
   fase = 'app';
   await aplicarCargaInicial();
   assinar();
 }
+document.addEventListener('error', e => { if(e.target && e.target.matches && e.target.matches('img[data-somecapa]')) e.target.remove(); }, true);
+// Funciona sem internet: guarda o app no aparelho (os dados já ficam no cache do Firebase)
+if('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', ()=>navigator.serviceWorker.register('sw.js?v='+APP_VERSION).catch(()=>{}));
 async function boot(){
   const temFirebase = CFG.firebase && CFG.firebase.apiKey && window.firebase;
   if(temFirebase){

@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://*.google.com https://cdn.jsdelivr.net; connect-src 'self' https://*.googleapis.com https://*.google.com https://*.firebaseapp.com https://*.workers.dev https://www.gstatic.com https://cdn.jsdelivr.net; frame-src https://*.firebaseapp.com https://*.google.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escala e Repertório</title>
 <meta name="theme-color" content="#5b5be6">
@@ -12,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Escala">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.4.0">
+<link rel="stylesheet" href="styles.css?v=2.5.0">
 <style>body{padding-top:env(safe-area-inset-top)}</style>
 </head>
 <body>
@@ -35,8 +36,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <!-- config.js é SEU: guarda as chaves do Firebase e nunca é substituído nas atualizações -->
 <script src="config.js"></script>
-<script src="dados-iniciais.js?v=2026-11-26-3"></script>
-<script src="importadores.js?v=2.4.0"></script>
-<script src="app.js?v=2.4.0"></script>
+<script src="importadores.js?v=2.5.0"></script>
+<script src="app.js?v=2.5.0"></script>
 </body>
 </html>

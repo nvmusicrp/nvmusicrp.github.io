@@ -1,7 +1,9 @@
 {
-  "versao": "2.4.0",
+  "versao": "2.5.0",
   "data": "2026-12-01",
   "notas": [
-    "Não posso tira o nome da escala; Mudei de ideia devolve"
+    "App mais leve e funciona sem internet",
+    "Apelidos para quem aparece com outro nome na escala",
+    "Backup semanal no Telegram do escalador"
   ]
 }

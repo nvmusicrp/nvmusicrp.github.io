@@ -190,7 +190,7 @@ img.avt{object-fit:cover;padding:0;background:var(--line)}
 @media(max-width:700px){header .tabs{border-radius:22px 22px 0 0;background:var(--card);border:0;box-shadow:0 -6px 24px rgba(84,86,170,.12)}}
 
 /* ---- barra de nova versão e telas sem abas ---- */
-.updbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:20;display:flex;gap:12px;align-items:center;background:var(--card);color:var(--ink);padding:8px 8px 8px 18px;border-radius:999px;box-shadow:var(--shadow);font-weight:600;font-size:14px;max-width:94vw}
+.updbar{position:relative;margin:12px auto 0;width:fit-content;max-width:calc(100% - 32px);z-index:2;display:flex;gap:12px;align-items:center;background:var(--card);color:var(--ink);padding:8px 8px 8px 18px;border-radius:999px;box-shadow:var(--shadow);font-weight:600;font-size:14px;max-width:94vw}
 .updbar .btn{min-height:38px;padding:6px 16px}
 body.semabas #tabs,body.semabas #eubtn,body.semabas .hr a{display:none}
 label.btn input[type=file]{display:none}

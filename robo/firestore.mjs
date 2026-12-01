@@ -81,6 +81,12 @@ export function criarFirestore(conta, http = fetch) {
     async get(p) { const j = await chamar(base + '/' + caminho(p)); return j && j.name ? deDoc(j) : null; },
     async set(p, dados) { await chamar(base + '/' + caminho(p), { method: 'PATCH', body: JSON.stringify({ fields: paraCampos(dados) }) }); },
     async del(p) { await chamar(base + '/' + caminho(p), { method: 'DELETE' }); },
+    /** Grava só um campo dentro de um mapa (ex.: escala.c2026-12-06-noite), sem tocar no resto do documento. */
+    async setCampo(p, mapa, chave, valor) {
+      const fp = mapa + '.`' + String(chave).replace(/[`\\]/g, '') + '`';
+      await chamar(base + '/' + caminho(p) + '?updateMask.fieldPaths=' + encodeURIComponent(fp) + '&currentDocument.exists=true',
+        { method: 'PATCH', body: JSON.stringify({ fields: { [mapa]: { mapValue: { fields: { [chave]: paraValor(valor) } } } } }) });
+    },
     async list(colecao) {
       const out = []; let pagina = '';
       do {

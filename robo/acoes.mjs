@@ -9,7 +9,7 @@ export const POSICOES = ['Líder de adoração', ...N.POS];
 const enviar = (ctx, chatId, texto, teclado) => ctx.tg('sendMessage', { chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true, ...(teclado ? { reply_markup: teclado } : {}) });
 
 /** Quem pode disparar avisos de um culto: escalador, ou o líder daquele culto. */
-export const podeNoCulto = (pessoa, c) => !!pessoa && (pessoa.papel === 'escalador' || (pessoa.papel === 'integrante' && !!c && !N.vago(c.lider) && N.norm(c.lider) === N.norm(pessoa.nome)));
+export const podeNoCulto = (pessoa, c) => !!pessoa && (pessoa.papel === 'escalador' || (pessoa.papel === 'integrante' && !!c && !N.vago(c.lider) && N.ehMeuNome(pessoa, c.lider)));
 
 /**
  * Lê uma referência de culto no começo do texto: "06/12", "06/12 noite", "quarta 09/12", "proximo".
@@ -120,16 +120,47 @@ export async function mensagem(ctx, c, texto, dest, autor) {
 function chatsDaPessoa(dest, quem, nome) {
   const s = new Set();
   if (quem.chatId) s.add(quem.chatId);
-  for (const d of dest.lista) if ((quem.email && d.email === quem.email) || (nome && d.nome && N.norm(d.nome) === N.norm(nome))) s.add(d.chatId);
+  for (const d of dest.lista) if ((quem.email && d.email === quem.email) || N.ehMeuNome(d, nome)) s.add(d.chatId);
   return s;
 }
 
 // O robô já conta a mudança no recibo: atualiza o que ele "viu", para a rodada não mandar outro aviso
+// Grava só o trecho deste culto (e a hora), para não atropelar a rodada que pode estar rodando ao mesmo tempo
 async function marcarVisto(ctx, c) {
-  const e = await ctx.fs.get('privado/telegram');
-  if (!e || !e.iniciado) return;
-  delete e.id; e.escala = e.escala || {}; e.escala[c.id] = N.snapCulto(c);
-  await ctx.fs.set('privado/telegram', e);
+  try { await ctx.fs.setCampo('privado/telegram', 'escala', c.id, { ...N.snapCulto(c), v: ctx.agora }); }
+  catch (e) { ctx.log('marcarVisto', String(e && e.message || e)); }
+}
+
+// ---------- Backup semanal (mandado aos escaladores no Telegram) ----------
+export async function montarBackup(ctx) {
+  const [cultos, reps, acervo, confirmacoes, membros, config] = await Promise.all(
+    ['cultos', 'repertorios', 'acervo', 'confirmacoes', 'membros', 'config'].map(c => ctx.fs.list(c)));
+  const repertorios = {}; for (const r of reps) { const { id, ...x } = r; repertorios[id] = x; }
+  const geral = config.find(x => x.id === 'geral'); if (geral) delete geral.id;
+  return JSON.stringify({ app: 'escala-louvor', schema: 1, versaoApp: 'robo', exportadoEm: new Date(ctx.agora).toISOString(),
+    cultos, repertorios, acervo, config: geral || null, confirmacoes, membros });
+}
+export async function enviarBackup(ctx, dest, so) {
+  const json = await montarBackup(ctx);
+  const { data } = N.local(ctx.agora);
+  const lista = so ? [so] : dest.lista.filter(d => d.papel === 'escalador');
+  const vistos = new Set(); let n = 0;
+  for (const d of lista) {
+    if (vistos.has(d.chatId)) continue; vistos.add(d.chatId);
+    const r = await ctx.tg.arquivo(d.chatId, 'backup-escala-' + data + '.json', json,
+      '💾 <b>Backup do app</b> · ' + N.h(N.dataCurta(data)) + '\nGuarde este arquivo. Para restaurar: app → Minha conta → Importar dados → Backup.');
+    if (r && r.ok) n++;
+  }
+  return n;
+}
+
+// ---------- Limpeza técnica (não mexe no histórico) ----------
+export async function limpar(ctx) {
+  let apagados = 0; const max = 15;
+  for (const c of await ctx.fs.list('telegramCodigos')) { if (apagados >= max) break; if ((ctx.agora - (c.criado || 0)) > 2 * 86400000) { await ctx.fs.del('telegramCodigos/' + c.id); apagados++; } }
+  for (const n of await ctx.fs.query('notificacoes', 'feito', 'LESS_THAN', ctx.agora - 60 * 86400000)) { if (apagados >= max) break; await ctx.fs.del('notificacoes/' + n.id); apagados++; }
+  for (const p of await ctx.fs.list('privado')) { if (apagados >= max) break; if (/^rasc_/.test(p.id) && (ctx.agora - (p.em || 0)) > 86400000) { await ctx.fs.del('privado/' + p.id); apagados++; } }
+  return apagados;
 }
 
 /** Tira a pessoa das funções do culto (ficam vagas) e anota em culto.ausencias, para poder voltar. */
@@ -211,19 +242,22 @@ export async function avisarConfirmacao(ctx, c, pessoa, dest, quem, antes) {
 }
 
 /** Fluxos completos (usados pelo botão do Telegram e pela fila do app). */
-export async function naoPossoComo(ctx, c, nome, dest, quem) {
-  const p = N.pessoasCulto(c).get(N.norm(nome));
-  if (!p) return (c.ausencias || {})[N.slugNome(nome)] ? { enviados: 0, semTelegram: [], jaAvisou: true } : { erro: 'Você não está na escala deste culto.' };
+const lista = x => Array.isArray(x) ? x : [x];
+const ausenciaDe = (c, nomes) => lista(nomes).map(n => (c.ausencias || {})[N.slugNome(n)]).find(Boolean);
+export async function naoPossoComo(ctx, c, nomes, dest, quem) {
+  const p = N.pessoasCulto(c).get(N.chaveNoCulto(c, lista(nomes)));
+  if (!p) return ausenciaDe(c, nomes) ? { enviados: 0, semTelegram: [], jaAvisou: true } : { erro: 'Você não está na escala deste culto.' };
   const pessoa = { nome: p.nome, funcoes: p.funcoes.join(', ') };
   await ctx.fs.set('confirmacoes/' + c.id + '__' + N.norm(p.nome).replace(/[^a-z0-9]+/g, '-'), { culto: c.id, nome: p.nome, status: 'nao', em: ctx.agora, por: quem.email || '' });
   await tirarDaEscala(ctx, c.id, p.nome);
   return avisarAusencia(ctx, c, pessoa, dest, quem);
 }
-export async function confirmarComo(ctx, c, nome, dest, quem) {
-  let p = N.pessoasCulto(c).get(N.norm(nome)), antes = '', extra = '';
-  if (!p && (c.ausencias || {})[N.slugNome(nome)]) {
-    const d = await devolverNaEscala(ctx, c.id, nome);
-    if (d && d.voltou.length) { c = d.culto; p = N.pessoasCulto(c).get(N.norm(nome)); antes = 'nao'; }
+export async function confirmarComo(ctx, c, nomes, dest, quem) {
+  let p = N.pessoasCulto(c).get(N.chaveNoCulto(c, lista(nomes))), antes = '', extra = '';
+  const aus = !p && ausenciaDe(c, nomes);
+  if (aus) {
+    const d = await devolverNaEscala(ctx, c.id, aus.nome);
+    if (d && d.voltou.length) { c = d.culto; p = N.pessoasCulto(c).get(N.norm(aus.nome)); antes = 'nao'; }
     if (d && d.ocupadas.length) extra = 'Já preenchida por outra pessoa: ' + N.h(d.ocupadas.join(', ')) + '. Fale com o escalador.';
     if (!p) return { erro: 'Sua função já foi preenchida por outra pessoa. Fale com o escalador.', enviados: 0, semTelegram: [] };
   }
@@ -256,8 +290,8 @@ export async function processarFila(ctx, pessoas) {
       const c = n.culto ? await ctx.fs.get('cultos/' + n.culto) : null;
       if (!autor) r = { erro: 'Quem enviou não está cadastrado.' };
       else if (n.culto && !c) r = { erro: 'Culto não encontrado.' };
-      else if (n.tipo === 'confirmou') r = await confirmarComo(ctx, c, autor.nome, dest, { email: autor.id, recibo: true });
-      else if (n.tipo === 'naoposso') r = await naoPossoComo(ctx, c, autor.nome, dest, { email: autor.id });
+      else if (n.tipo === 'confirmou') r = await confirmarComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id, recibo: true });
+      else if (n.tipo === 'naoposso') r = await naoPossoComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id });
       else if (c ? !podeNoCulto(autor, c) : autor.papel !== 'escalador') r = { erro: c ? 'Só o escalador ou o líder de adoração deste culto podem avisar.' : 'Só o escalador manda aviso para todos.' };
       else {
         const nome = autor.nome || '';

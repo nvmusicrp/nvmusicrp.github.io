@@ -33,7 +33,9 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
 | `robo/` | Robô do Telegram no Cloudflare Workers. Fontes: `worker.mjs` (entrada), `robo.mjs` (comandos, botões, rodada), `firestore.mjs` (REST + JWT). Usa `notificador/nucleo.mjs` e `importadores.js`. Gere `robo/worker.js` com `esbuild robo/worker.mjs --bundle --format=esm --platform=neutral --outfile=robo/worker.js` e faça commit: o Cloudflare (Workers Builds, conectado ao repositório com pasta raiz `robo`) publica sozinho a partir de `robo/wrangler.toml`. Se a conexão não existir, o usuário cola o worker.js no painel | Sim |
 | `notificador/` | Robô do Telegram (Node, roda no GitHub Actions). `nucleo.mjs` = regras puras (testáveis), `executar.mjs` = uma rodada, `notificar.mjs` = entrada com firebase-admin | Sim. Se mudar campos de `cultos`/`repertorios`, confira o robô |
-| `.github/workflows/telegram.yml` | Agenda do robô (a cada 15 min) | Raramente |
+| `sw.js` | Service worker: guarda os arquivos do app para abrir sem internet (rede primeiro; `version.json` nunca em cache). Ao incluir arquivo novo no app, acrescente em `BASE` e suba `CACHE` | Sim |
+| `tests/` | Testes com **dados fictícios** (`node tests/importadores.test.mjs`, `node tests/robo.test.mjs`). Nunca coloque nomes reais nem PDFs aqui: o repositório é público | Sim |
+| `.github/workflows/testes.yml` | Roda os testes a cada envio | Raramente |
 
 ## Dados (Firestore)
 
@@ -45,7 +47,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `acervo/{m-slug-do-titulo}` | `{nome, artista, tom, categoria(classe), andamento, idade, tema, lideres:[], num, link, cifra, obs}` | escalador |
 | `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
 | `config/acesso` | `{consultaAberta:bool}` | escalador |
-| `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email}` | escalador |
+| `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email, apelidos?:[]}` — apelidos = outros nomes da pessoa na escala | escalador |
 | `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
 | `meta/app` | `{schema, versaoApp}` | escalador |
 | `config/telegram` | `{bot, nome}` — nome do robô; o app só mostra "Conectar Telegram" quando existe | robô |
@@ -54,7 +56,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `fotos/{slug-do-nome}` | `{nome, img, por, em}` — img = data URL JPEG 320×320 (~20–40 KB); sem Firebase Storage (exige plano pago) | escalador ou a própria pessoa |
 | `privado/telegram` | o que o robô já avisou (sem regra: só o robô acessa) | robô |
 
-Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nas variáveis secretas do Cloudflare (e, se usado, nos Secrets do GitHub). O workflow `telegram.yml` do GitHub fica desativado desde o robô 3.0 (webhook e getUpdates não convivem). Nunca coloque token ou chave em arquivo do repositório nem no app.
+Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nas variáveis secretas do Cloudflare (e, se usado, nos Secrets do GitHub). O workflow `telegram.yml` foi removido (o robô roda só no Cloudflare; webhook e getUpdates não convivem). Nunca coloque token ou chave em arquivo do repositório nem no app.
 
 Tipos de culto: `Dom Manhã`, `Dom Noite`, `Quarta`, `Especial` (o nome do evento fica em `extra`).
 Na escala, `''` = ainda não definido; `'-'` = a função não terá ninguém.
@@ -82,6 +84,21 @@ Tons em cifra americana (C, C#, Db… Am). Nomes de pessoas em caixa mista ("Mar
 8. Não altere `config.js`. Se precisar de configuração nova, leia com valor padrão
    (`CFG.algo || padrao`) e explique ao usuário o que acrescentar.
 
+## Leituras do banco (plano gratuito)
+
+- O app escuta ao vivo só os últimos 60 dias (`CORTE_DIAS`) de cultos, repertórios e confirmações.
+  O que é mais antigo é lido uma vez por `carregarHistorico()` quando a tela precisa (`precisaHist`)
+  e fica no cache do Firestore por 7 dias. O acervo é lido sob demanda (`carregarAcervo`), exceto
+  para o escalador. Não crie listeners novos sem filtro de data.
+- `index.html` tem CSP: nada de `onclick`/`onerror` inline nem script de outro domínio sem incluir na política.
+
+## Robô: tarefas automáticas
+
+- Toda segunda ≥ 9h (numa rodada sem envios): backup JSON para os escaladores ligados (`/backup` pede na hora).
+- Todo dia ≥ 3h: limpeza só de sobras técnicas (telegramCodigos > 2 dias, notificacoes feitas > 60 dias,
+  privado/rasc_* > 1 dia). **Nunca apague histórico** (cultos, repertórios, confirmações, acervo, fotos).
+- Botões gravam no estado só o trecho do culto (`fs.setCampo`); a rodada preserva esses trechos.
+
 ## Como testar
 
 ```bash
@@ -94,7 +111,7 @@ python3 -m http.server 8000
 node -e "const I=require('./importadores.js'); console.log(I.lerWhatsApp('*Repertório Dom Noite*\n29-NOV-26\n1. Escape - B'))"
 ```
 
-Checklist antes de entregar: `node --check app.js importadores.js`; telas em 390 px de
+Checklist antes de entregar: `node --check app.js importadores.js`; `node tests/importadores.test.mjs && node tests/robo.test.mjs` (depois de gerar `robo/worker.js`); telas em 390 px de
 largura no claro e no escuro sem rolagem lateral; importar o PDF da escala e as três
 planilhas modelo; perfis integrante e consulta sem acesso às áreas do escalador.
 

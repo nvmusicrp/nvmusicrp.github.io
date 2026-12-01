@@ -17,13 +17,25 @@ export const confId = (cid, nome) => cid + '__' + N.norm(nome).replace(/[^a-z0-9
 
 /** Telegram Bot API */
 export function criarTelegram(token, http = fetch) {
-  return async (metodo, corpo) => {
+  const url = m => 'https://api.telegram.org/bot' + token + '/' + m;
+  const tg = async (metodo, corpo) => {
     try {
-      const r = await http('https://api.telegram.org/bot' + token + '/' + metodo, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+      const r = await http(url(metodo), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => ({}));
       return { status: r.status, ...j };
     } catch (e) { return { ok: false, description: String((e && e.message) || e) }; }
   };
+  /** Manda um arquivo (sendDocument). */
+  tg.arquivo = async (chatId, nome, conteudo, legenda) => {
+    try {
+      const f = new FormData();
+      f.append('chat_id', String(chatId)); f.append('caption', legenda || ''); f.append('parse_mode', 'HTML');
+      f.append('document', new Blob([conteudo], { type: 'application/json' }), nome);
+      const r = await http(url('sendDocument'), { method: 'POST', body: f });
+      return await r.json().catch(() => ({ ok: r.ok }));
+    } catch (e) { return { ok: false, description: String((e && e.message) || e) }; }
+  };
+  return tg;
 }
 const enviar = (ctx, chatId, texto, teclado) => ctx.tg('sendMessage', { chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true, ...(teclado ? { reply_markup: teclado } : {}) });
 
@@ -69,6 +81,7 @@ export async function rodadaAvisos(ctx, { semEspera = false, fila = true } = {})
       novo.avisos = hCfg;
     }
   }
+  novo.backup = estado.backup; novo.limpeza = estado.limpeza;
   const agora = envios.slice(0, LIMITE_ENVIOS), resto = envios.slice(LIMITE_ENVIOS);
   let enviados = 0, falhas = 0;
   for (const e of agora) {
@@ -80,7 +93,31 @@ export async function rodadaAvisos(ctx, { semEspera = false, fila = true } = {})
     }
   }
   if (resto.length) novo.fila = resto;
-  if (JSON.stringify(novo) !== JSON.stringify(estado)) await ctx.fs.set(ESTADO, novo);
+  // Rodada tranquila (nada para enviar): backup de segunda-feira e limpeza diária.
+  // Marca o dia antes de fazer, para que uma falha não fique se repetindo a cada 5 minutos.
+  let tarefa = null;
+  if (!envios.length && estado.iniciado) {
+    const { data: hoje, hora } = N.local(ctx.agora);
+    const [y, m, d] = hoje.split('-').map(Number), diaSemana = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (diaSemana === 1 && hora >= 9 && estado.backup !== hoje) { tarefa = 'backup'; novo.backup = hoje; }
+    else if (hora >= 3 && estado.limpeza !== hoje) { tarefa = 'limpeza'; novo.limpeza = hoje; }
+  }
+  if (JSON.stringify(novo) !== JSON.stringify(estado)) {
+    // Se um botão (não posso / mudei de ideia) atualizou algum culto durante a rodada, preserva o que ele gravou
+    const atual = await ctx.fs.get(ESTADO);
+    for (const [cid, v] of Object.entries((atual && atual.escala) || {})) {
+      const antes = (estado.escala || {})[cid];
+      if (v && v.v && (!antes || (antes.v || 0) < v.v)) novo.escala[cid] = v;
+    }
+    await ctx.fs.set(ESTADO, novo);
+  }
+  if (tarefa === 'backup') {
+    try { const { dest } = await pessoas(ctx); ctx.log('backup', await A.enviarBackup(ctx, dest)); }
+    catch (e) { ctx.log('backup falhou', String(e && e.message || e)); }
+  } else if (tarefa === 'limpeza') {
+    try { ctx.log('limpeza', await A.limpar(ctx)); }
+    catch (e) { ctx.log('limpeza falhou', String(e && e.message || e)); }
+  }
   const resumo = { cultosFuturos: cultos.length, enviados, falhas, naFila: resto.length, primeiraRodada: !estado.iniciado };
   ctx.log('rodada', JSON.stringify(resumo));
   return resumo;
@@ -132,16 +169,14 @@ export async function tratarUpdate(u, ctx) {
     }
     case 'repertorio': case 'repertório': {
       const { cultos, reps } = await cultosFuturos(ctx);
-      const k = N.norm(meu.nome);
-      const c = cultos.find(x => k && N.pessoasCulto(x).has(k)) || cultos[0];
+      const c = cultos.find(x => N.chaveNoCulto(x, N.nomesDe(meu))) || cultos[0];
       return responder(N.textoRepertorioDe(c, c && reps[c.id], ctx.app));
     }
     case 'confirmar': {
       const { cultos } = await cultosFuturos(ctx);
-      const k = N.norm(meu.nome);
-      const meus = cultos.filter(x => k && N.pessoasCulto(x).has(k)).slice(0, 6);
+      const meus = cultos.filter(x => N.chaveNoCulto(x, N.nomesDe(meu))).slice(0, 6);
       if (!meus.length) return responder('Você não está em nenhum culto marcado. Se acha que está, confira se o seu nome no app é igual ao da escala.');
-      return responder('<b>Confirmar presença</b>\n\n' + meus.map(c => '• ' + c.data.split('-').reverse().slice(0, 2).join('/') + ' — ' + N.h(N.tituloDe(c)) + ': ' + N.h(N.pessoasCulto(c).get(k).funcoes.join(', '))).join('\n'), N.tecladoConfirmar(meus));
+      return responder('<b>Confirmar presença</b>\n\n' + meus.map(c => '• ' + c.data.split('-').reverse().slice(0, 2).join('/') + ' — ' + N.h(N.tituloDe(c)) + ': ' + N.h(N.pessoasCulto(c).get(N.chaveNoCulto(c, N.nomesDe(meu))).funcoes.join(', '))).join('\n'), N.tecladoConfirmar(meus));
     }
     case 'musica': case 'música': case 'tom': {
       const acervo = await ctx.fs.list('acervo');
@@ -202,6 +237,12 @@ export async function tratarUpdate(u, ctx) {
       const r = await rodadaAvisos(ctx, { semEspera: true, fila: false });
       return responder('✅ <b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.dataCurta(c.data) + '\n' + N.h(pos) + ': ' + N.h(antes || '—') + ' → <b>' + N.h(nome === '-' ? 'ninguém' : nome) + '</b>\nAvisos enviados: ' + r.enviados + '.');
     }
+    case 'backup': {
+      if (meu.papel !== 'escalador') return responder('Só o escalador recebe o backup.');
+      await responder('Preparando o backup…');
+      const n = await A.enviarBackup(ctx, dest, meu);
+      return n ? undefined : responder('Não consegui mandar o arquivo agora. Tente de novo em alguns minutos.');
+    }
     case 'rodar': {
       if (meu.papel !== 'escalador') return responder('Só o escalador pode usar /rodar.');
       const r = await rodadaAvisos(ctx, { semEspera: true });
@@ -223,7 +264,6 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx) {
   const r = (Imp.lerWhatsApp(txt) || [])[0];
   if (!r || !r.musicas.length) return enviar(ctx, chatId, 'Não consegui ler as músicas. Use uma por linha: <code>1. Nome da música — D</code>');
   const { cultos, reps } = await cultosFuturos(ctx);
-  const k = N.norm(meu.nome);
   const doTipo = x => /manh|noite|quarta/i.test(r.titulo || '') ? N.tipoDe(x) === r.tipo : true;
   // data escrita na própria linha do título ("Repertório 06/12 domingo noite")
   const dt = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(r.titulo || '');
@@ -238,11 +278,11 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx) {
     const doDia = cultos.filter(x => x.data === r.data);
     c = doDia.find(doTipo) || (doDia.length === 1 ? doDia[0] : null);
   } else {
-    const liderados = cultos.filter(x => N.norm(x.lider) === k);
+    const liderados = cultos.filter(x => N.ehMeuNome(meu, x.lider));
     c = liderados.find(doTipo) || liderados[0] || null;
   }
   if (!c) return enviar(ctx, chatId, 'Não achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repertório 06/12 domingo noite</code>' + (meu.papel !== 'escalador' ? '\n\n(Você só pode publicar nos cultos em que é o líder.)' : ''));
-  if (meu.papel !== 'escalador' && N.norm(c.lider) !== k) return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ' é ' + N.h(c.lider || 'a definir') + '. Só o líder de adoração do culto ou o escalador publicam o repertório.');
+  if (meu.papel !== 'escalador' && !N.ehMeuNome(meu, c.lider)) return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ' é ' + N.h(c.lider || 'a definir') + '. Só o líder de adoração do culto ou o escalador publicam o repertório.');
   await ctx.fs.set('privado/rasc_' + chatId, { cid: c.id, musicas: r.musicas.map(m => ({ nome: m.nome, tom: m.tom || '', link: '' })), playlist: r.playlist || '', em: ctx.agora, email: meu.email });
   const atual = reps[c.id];
   const prev = '📝 <b>Prévia do repertório</b>\n<b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.h(N.dataCurta(c.data)) + (c.lider ? '\nLíder de adoração: ' + N.h(c.lider) : '') + '\n\n'
@@ -274,12 +314,12 @@ async function tratarBotao(q, ctx) {
     const teclado = { inline_keyboard: linha.map(l => l.some(b => String(b.callback_data || '').endsWith('|' + c.id)) ? novaLinha : l) };
     const quem = { email: meu.email, chatId };
     if (acao === 'c1') {
-      const r = await A.confirmarComo(ctx, c, meu.nome, dest, quem);
+      const r = await A.confirmarComo(ctx, c, N.nomesDe(meu), dest, quem);
       if (r.erro) return aviso(r.erro, true);
       await trocarBotoes(teclado);
       return aviso('Presença confirmada ✅');
     }
-    const r = await A.naoPossoComo(ctx, c, meu.nome, dest, quem);
+    const r = await A.naoPossoComo(ctx, c, N.nomesDe(meu), dest, quem);
     if (r.erro) return aviso(r.erro, true);
     await trocarBotoes(teclado);
     if (r.jaAvisou) return aviso('Você já tinha avisado que não pode.');
@@ -322,7 +362,7 @@ async function tratarBotao(q, ctx) {
     if (!r || !String(r.cid).startsWith(valor) || (ctx.agora - (r.em || 0)) > 24 * 3600 * 1000) { await trocarBotoes(null); return aviso('Essa prévia expirou. Mande a lista de novo.', true); }
     const c = await ctx.fs.get('cultos/' + r.cid);
     if (!c) return aviso('Esse culto não existe mais.', true);
-    if (meu.papel !== 'escalador' && N.norm(c.lider) !== N.norm(meu.nome)) return aviso('Só o líder de adoração do culto ou o escalador publicam.', true);
+    if (meu.papel !== 'escalador' && !N.ehMeuNome(meu, c.lider)) return aviso('Só o líder de adoração do culto ou o escalador publicam.', true);
     const atual = await ctx.fs.get('repertorios/' + c.id);
     await ctx.fs.set('repertorios/' + c.id, { musicas: r.musicas, playlist: r.playlist || (atual && atual.playlist) || '', obs: (atual && atual.obs) || '',
       data: c.data || '', titulo: N.tituloDe(c), lider: c.lider || '', atualizado: ctx.agora, por: meu.email });

@@ -45,6 +45,11 @@ export function horario(c) {
   return p.length ? h(p.join(' · ')) : '';
 }
 
+// Apelidos: o cadastro pode ter outros nomes da mesma pessoa na escala ("Zé Silva" = "José Silva")
+export const nomesDe = d => [d && d.nome, ...((d && d.apelidos) || [])].filter(Boolean);
+export const ehMeuNome = (d, n) => !!n && nomesDe(d).some(x => norm(x) === norm(n));
+export function chaveNoCulto(c, nomes) { const pc = pessoasCulto(c); for (const n of nomes || []) { const k = norm(n); if (k && pc.has(k)) return k; } return ''; }
+
 export const slugNome = n => norm(n).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 /** Fotografia de um culto no formato que o robô guarda para comparar depois. */
 export function snapCulto(c) {
@@ -150,10 +155,10 @@ export function destinatarios(membros, telegram) {
   for (const t of telegram || []) {
     if (!t.chatId) continue;
     const m = porEmail.get(t.id) || {};
-    lista.push({ email: t.id, chatId: t.chatId, nome: m.nome || '', papel: m.papel || 'consulta' });
+    lista.push({ email: t.id, chatId: t.chatId, nome: m.nome || '', apelidos: m.apelidos || [], papel: m.papel || 'consulta' });
   }
   const porNome = new Map();
-  for (const d of lista) if (d.nome) { const k = norm(d.nome); if (!porNome.has(k)) porNome.set(k, []); porNome.get(k).push(d); }
+  for (const d of lista) for (const n of nomesDe(d)) { const k = norm(n); if (!porNome.has(k)) porNome.set(k, []); if (!porNome.get(k).includes(d)) porNome.get(k).push(d); }
   return { lista, porNome };
 }
 
@@ -196,10 +201,10 @@ export function textoPedido(p, app) {
     + '\n\nLibere em Minha conta → Membros e acessos.\n' + link(app, 'membros', 'Abrir Membros e acessos');
 }
 export function textoProximos(d, futuros, reps, app) {
-  const k = norm(d.nome);
-  const meus = k ? futuros.filter(c => pessoasCulto(c).has(k)) : [];
+  const nomes = nomesDe(d), k = nomes.length;
+  const meus = futuros.filter(c => chaveNoCulto(c, nomes));
   if (meus.length) {
-    return '<b>Seus próximos cultos</b>\n\n' + meus.slice(0, 8).map(c => cabecalho(c) + '\n' + h(pessoasCulto(c).get(k).funcoes.join(', '))
+    return '<b>Seus próximos cultos</b>\n\n' + meus.slice(0, 8).map(c => cabecalho(c) + '\n' + h(pessoasCulto(c).get(chaveNoCulto(c, nomes)).funcoes.join(', '))
       + ((reps || {})[c.id] && (reps[c.id].musicas || []).length ? ' · repertório ✓' : '')).join('\n\n') + '\n\n' + link(app, 'agenda', 'Abrir o app');
   }
   if (!futuros.length) return 'Ainda não há cultos na escala. ' + link(app, 'agenda', 'Abrir o app');
@@ -222,7 +227,7 @@ export const TEXTO_PAROU = 'Pronto, você não vai mais receber avisos aqui. Par
  *  escaladores e quem é líder de adoração em algum culto futuro. */
 export function acompanhamRepertorios(dest, futuros) {
   const lideres = new Set((futuros || []).map(c => norm(c.lider)).filter(Boolean));
-  return dest.lista.filter(d => d.papel === 'consulta' || d.papel === 'escalador' || (d.nome && lideres.has(norm(d.nome))));
+  return dest.lista.filter(d => d.papel === 'consulta' || d.papel === 'escalador' || nomesDe(d).some(n => lideres.has(norm(n))));
 }
 
 /** Monta todas as mensagens a partir das mudanças detectadas. Uma mensagem por pessoa e assunto; sem repetir chat. */
@@ -265,7 +270,7 @@ export function tecladoPedido(email) {
 export function textoAjuda(papel) {
   let t = '<b>Comandos</b>\n/proximos — seus próximos cultos\n/escala — próximos cultos com a banda\n/repertorio — repertório do próximo culto\n/confirmar — confirmar presença\n/musica nome — procurar no acervo (tom)\n/avisos — horários e prazos\n/parar — deixar de receber';
   if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Escalador e líder de adoração do culto</b>\n/aviso 06/12 noite texto — mensagem para a banda\n/lembrar 06/12 noite — lembrete com horário e repertório\n/pendentes 06/12 noite — quem não confirmou (botão Cobrar)';
-  if (papel === 'escalador') t += '\n\n<b>Só escalador</b>\n/aviso texto — mensagem para todos\n/trocar 06/12 noite Teclado Nome — muda a escala e avisa\n/rodar — verifica os avisos agora';
+  if (papel === 'escalador') t += '\n\n<b>Só escalador</b>\n/aviso texto — mensagem para todos\n/trocar 06/12 noite Teclado Nome — muda a escala e avisa\n/rodar — verifica os avisos agora\n/backup — recebe o backup do app';
   if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Líder de adoração:</b> para publicar o repertório, mande aqui a lista como no WhatsApp:\n<code>Repertório domingo noite\n1. Música — D\n2. Outra música — E\nhttps://link-da-playlist</code>';
   return t;
 }
@@ -308,10 +313,10 @@ export function textoMusicas(lista, termo) {
 
 /** /teste: exemplos de cada aviso, com dados reais dos próximos cultos. */
 export function textosTeste(d, futuros, reps, app) {
-  const k = norm(d.nome);
-  const c = futuros.find(x => pessoasCulto(x).has(k)) || futuros[0];
+  const nomes = nomesDe(d);
+  const c = futuros.find(x => chaveNoCulto(x, nomes)) || futuros[0];
   if (!c) return ['🧪 <b>TESTE</b>\n\nNão há cultos futuros na escala para montar os exemplos.'];
-  const f = (pessoasCulto(c).get(k) || { funcoes: ['Teclado'] }).funcoes.join(', ');
+  const f = (pessoasCulto(c).get(chaveNoCulto(c, nomes)) || { funcoes: ['Teclado'] }).funcoes.join(', ');
   const out = [textoEscala({ nome: d.nome, itens: [{ culto: c, funcoes: f, mudou: false }], saiu: [] }, app)];
   const cr = futuros.find(x => reps[x.id] && (reps[x.id].musicas || []).length);
   out.push(cr ? textoRepertorio({ culto: cr, rep: reps[cr.id], novo: true }, app) : 'Exemplo de repertório: nenhum culto futuro tem repertório publicado ainda.');

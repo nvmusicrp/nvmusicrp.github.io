@@ -1,5 +1,26 @@
 # Histórico de versões
 
+## App 2.5.0 + Robô 3.7 — 01/12/2026
+- Menos leituras do Firestore: o app escuta só os últimos 60 dias de cultos, repertórios e confirmações.
+  O histórico mais antigo é lido uma vez, quando se abre Histórico/Líderes/Mês etc., e fica guardado
+  no aparelho por 7 dias. O acervo só é lido em Músicas (escalador continua escutando ao vivo),
+  com botão "Atualizar lista". Abrir o app caiu de ~414 para ~36 leituras (integrante).
+- Backup do app (Minha conta) lê tudo do servidor na hora, inclusive o histórico.
+- Funciona sem internet: sw.js guarda os arquivos do app (rede primeiro, cópia se cair).
+- Apelidos: membros/{email}.apelidos[] — outros nomes da pessoa na escala (ex.: "Zé Silva" e "José Silva").
+  O app e o robô reconhecem todos. "Quem sou eu" manual some para quem tem cadastro.
+- Minha conta em blocos ("Meu perfil", "Sobre o app"); aviso de nova versão não cobre mais o título.
+- Fotos: só mostra imagem em data URL JPEG/PNG/WebP.
+- Política de segurança de conteúdo (CSP) no index.html.
+- Robô: "não posso"/"mudei de ideia" grava só o trecho do culto em privado/telegram (sem atropelar a
+  rodada); a rodada preserva esses trechos ao salvar.
+- Robô: toda segunda às 9h manda o backup completo (JSON, mesmo formato do app) para os escaladores
+  ligados ao Telegram; comando /backup para pedir na hora.
+- Robô: limpeza diária só de sobras técnicas (códigos de ligação com mais de 2 dias, pedidos de aviso
+  já feitos há mais de 60 dias, rascunhos de repertório com mais de 1 dia). Histórico nunca é apagado.
+- Testes no repositório (tests/, dados fictícios) rodando no GitHub Actions; o workflow antigo
+  telegram.yml foi removido (o robô roda no Cloudflare).
+
 ## Robô — publicação automática (01/12/2026)
 - robo/wrangler.toml: com o Worker conectado ao GitHub (Settings > Builds, pasta raiz `robo`),
   cada envio ao repositório publica o robô sozinho, com o agendamento de 5 minutos.
