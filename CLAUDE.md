@@ -51,6 +51,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `config/telegram` | `{bot, nome}` — nome do robô; o app só mostra "Conectar Telegram" quando existe | robô |
 | `telegram/{email}` | `{chatId, nomeTelegram, usuario, conectado}` | robô (a pessoa pode apagar) |
 | `telegramCodigos/{codigo}` | `{email, nome, criado}` — código do link t.me/robo?start=codigo | a própria pessoa |
+| `fotos/{slug-do-nome}` | `{nome, img, por, em}` — img = data URL JPEG 320×320 (~20–40 KB); sem Firebase Storage (exige plano pago) | escalador ou a própria pessoa |
 | `privado/telegram` | o que o robô já avisou (sem regra: só o robô acessa) | robô |
 
 Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nas variáveis secretas do Cloudflare (e, se usado, nos Secrets do GitHub). O workflow `telegram.yml` do GitHub fica desativado desde o robô 3.0 (webhook e getUpdates não convivem). Nunca coloque token ou chave em arquivo do repositório nem no app.

@@ -806,6 +806,10 @@ function textoBoasVindas(d, futuros, reps, app) {
 var TEXTO_AJUDA = "Para receber os avisos, abra o app NV Music, v\xE1 em <b>Minha conta</b> e toque em <b>Conectar Telegram</b>.";
 var TEXTO_CODIGO_RUIM = "Este link de conex\xE3o n\xE3o vale mais. Abra o app, v\xE1 em <b>Minha conta</b> e toque em <b>Conectar Telegram</b> de novo.";
 var TEXTO_PAROU = "Pronto, voc\xEA n\xE3o vai mais receber avisos aqui. Para voltar, use <b>Conectar Telegram</b> no app.";
+function acompanhamRepertorios(dest, futuros) {
+  const lideres = new Set((futuros || []).map((c) => norm(c.lider)).filter(Boolean));
+  return dest.lista.filter((d) => d.papel === "consulta" || d.papel === "escalador" || d.nome && lideres.has(norm(d.nome)));
+}
 function montarEnvios(det, dest, app) {
   const envios = [];
   const manda = (lista, texto, tipo, teclado) => {
@@ -817,9 +821,10 @@ function montarEnvios(det, dest, app) {
     }
   };
   for (const [k, p] of det.escala) manda(dest.porNome.get(k) || [], textoEscala(p, app), "escala", tecladoConfirmar(p.itens.map((i) => i.culto)));
+  const extras = acompanhamRepertorios(dest, det.futuros);
   for (const x of det.repertorios) {
     const nomes = [...pessoasCulto(x.culto).keys()];
-    const lista = [...nomes.flatMap((k) => dest.porNome.get(k) || []), ...dest.lista.filter((d) => d.papel === "consulta")].filter((d) => !x.rep.por || d.email !== x.rep.por);
+    const lista = [...nomes.flatMap((k) => dest.porNome.get(k) || []), ...extras].filter((d) => !x.rep.por || d.email !== x.rep.por);
     manda(lista, textoRepertorio(x, app), "repertorio");
   }
   for (const x of det.vespera) {
@@ -978,7 +983,8 @@ async function avisarEscala(ctx, c, dest, autor) {
 async function enviarRepertorio(ctx, c, rep, dest, autor) {
   if (!rep || !(rep.musicas || []).length) return { enviados: 0, semTelegram: [], erro: "Este culto ainda n\xE3o tem repert\xF3rio publicado." };
   const { ligados, semTelegram } = bandaDoCulto(c, dest);
-  const consulta = dest.lista.filter((d) => d.papel === "consulta").map((d) => ({ d }));
+  const futuros = await ctx.fs.cultosDesde(local(ctx.agora).data);
+  const consulta = acompanhamRepertorios(dest, futuros).map((d) => ({ d }));
   const texto = textoRepertorio({ culto: c, rep, novo: true }, ctx.app).replace("Repert\xF3rio publicado", "Repert\xF3rio").replace(/\n\n(<a [^>]+>Ver no app<\/a>)$/, assinatura(autor) + "\n\n$1");
   const enviados = await mandarUnico(ctx, [...ligados, ...consulta], () => [texto, null]);
   return { enviados, semTelegram };
@@ -990,9 +996,9 @@ async function lembrar(ctx, c, rep, dest, autor) {
 }
 async function pendentesDoCulto(ctx, c) {
   const confs = await ctx.fs.query("confirmacoes", "culto", "EQUAL", c.id);
-  const ok = new Set(confs.map((x) => norm(x.nome)));
-  const todos = [...pessoasCulto(c)].map(([k, p]) => ({ k, nome: p.nome, funcoes: p.funcoes.join(", "), confirmou: ok.has(k) }));
-  return { confirmaram: todos.filter((x) => x.confirmou), pendentes: todos.filter((x) => !x.confirmou) };
+  const st = new Map(confs.map((x) => [norm(x.nome), x.status === "nao" ? "nao" : "sim"]));
+  const todos = [...pessoasCulto(c)].map(([k, p]) => ({ k, nome: p.nome, funcoes: p.funcoes.join(", "), status: st.get(k) || "" }));
+  return { confirmaram: todos.filter((x) => x.status === "sim"), naoPodem: todos.filter((x) => x.status === "nao"), pendentes: todos.filter((x) => !x.status) };
 }
 async function cobrar(ctx, c, dest, autor) {
   const { pendentes } = await pendentesDoCulto(ctx, c);
@@ -1013,6 +1019,24 @@ async function mensagem(ctx, c, texto, dest, autor) {
   const enviados = await mandarUnico(ctx, lista, () => [textoMensagem(c, texto, ctx.app, autor), null]);
   return { enviados, semTelegram };
 }
+async function avisarAusencia(ctx, c, pessoa, dest, quem) {
+  const { ligados } = bandaDoCulto(c, dest);
+  const lista = [...dest.lista.filter((d) => d.papel === "escalador").map((d) => ({ d })), ...ligados].filter((x) => x.d.email !== quem.email && x.d.chatId !== quem.chatId);
+  const lider = vago(c.lider) ? "" : c.lider;
+  const texto = "\u26A0\uFE0F <b>" + h(pessoa.nome) + "</b> n\xE3o poder\xE1 participar\n" + cabecalho(c) + "\nFun\xE7\xE3o: <b>" + h(pessoa.funcoes) + "</b>" + (lider && norm(lider) !== norm(pessoa.nome) ? "\nL\xEDder de adora\xE7\xE3o: " + h(lider) : "") + "\n\n" + link(ctx.app, "ver-" + c.id, "Ver no app");
+  const enviados = await mandarUnico(ctx, lista, () => [texto, null]);
+  return { enviados, semTelegram: [] };
+}
+async function avisarConfirmacao(ctx, c, pessoa, dest, quem, antes) {
+  const voltou = antes === "nao";
+  const lider = vago(c.lider) ? "" : c.lider;
+  let lista = [...dest.lista.filter((d) => d.papel === "escalador").map((d) => ({ d })), ...lider ? (dest.porNome.get(norm(lider)) || []).map((d) => ({ d })) : []];
+  if (voltou) lista.push(...bandaDoCulto(c, dest).ligados);
+  lista = lista.filter((x) => x.d.email !== quem.email && x.d.chatId !== quem.chatId);
+  const texto = (voltou ? "\u{1F504} <b>" + h(pessoa.nome) + "</b> agora <b>vai poder</b> participar" : "\u2705 <b>" + h(pessoa.nome) + "</b> confirmou presen\xE7a") + "\n" + cabecalho(c) + "\nFun\xE7\xE3o: <b>" + h(pessoa.funcoes) + "</b>\n\n" + link(ctx.app, "ver-" + c.id, "Ver no app");
+  const enviados = await mandarUnico(ctx, lista, () => [texto, null]);
+  return { enviados, semTelegram: [] };
+}
 function resumo(r) {
   if (r.erro) return "\u26A0\uFE0F " + r.erro;
   let t = "Enviado para " + r.enviados + " pessoa" + (r.enviados === 1 ? "" : "s") + ".";
@@ -1032,7 +1056,13 @@ async function processarFila(ctx, pessoas2) {
       const c = n.culto ? await ctx.fs.get("cultos/" + n.culto) : null;
       if (!autor) r = { erro: "Quem enviou n\xE3o est\xE1 cadastrado." };
       else if (n.culto && !c) r = { erro: "Culto n\xE3o encontrado." };
-      else if (c ? !podeNoCulto(autor, c) : autor.papel !== "escalador") r = { erro: c ? "S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o escalador manda aviso para todos." };
+      else if (n.tipo === "confirmou") {
+        const p = c && pessoasCulto(c).get(norm(autor.nome));
+        r = p ? await avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(", ") }, dest, { email: autor.id }, n.antes || "") : { erro: "Voc\xEA n\xE3o est\xE1 na escala deste culto." };
+      } else if (n.tipo === "naoposso") {
+        const p = c && pessoasCulto(c).get(norm(autor.nome));
+        r = p ? await avisarAusencia(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(", ") }, dest, { email: autor.id }) : { erro: "Voc\xEA n\xE3o est\xE1 na escala deste culto." };
+      } else if (c ? !podeNoCulto(autor, c) : autor.papel !== "escalador") r = { erro: c ? "S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o escalador manda aviso para todos." };
       else {
         const nome = autor.nome || "";
         const rep = c ? await ctx.fs.get("repertorios/" + c.id) : null;
@@ -1099,6 +1129,25 @@ async function rodadaAvisos(ctx, { semEspera = false, fila = true } = {}) {
   if (temAlgo(det)) {
     const { dest } = await pessoas(ctx);
     envios.push(...montarEnvios(det, dest, ctx.app));
+  }
+  const cfg = await ctx.fs.get("config/geral");
+  const hCfg = cfg ? JSON.stringify(["horarios", "prazos", "apoio", "recs"].map((k) => cfg[k] || [])) : "";
+  if (!estado.iniciado || estado.avisos === void 0) {
+    novo.avisos = hCfg;
+    novo.avisosVisto = hCfg;
+  } else {
+    novo.avisos = estado.avisos;
+    novo.avisosVisto = hCfg;
+    if (hCfg && hCfg !== estado.avisos && hCfg === estado.avisosVisto) {
+      const { dest } = await pessoas(ctx);
+      const texto = "\u{1F4CC} <b>Avisos atualizados</b>\n\n" + textoAvisos(cfg) + "\n\n" + link(ctx.app, "avisos", "Ver no app");
+      const vistos = /* @__PURE__ */ new Set();
+      for (const d of dest.lista) if (!vistos.has(d.chatId)) {
+        vistos.add(d.chatId);
+        envios.push({ chatId: d.chatId, email: d.email, texto, tipo: "avisos" });
+      }
+      novo.avisos = hCfg;
+    }
   }
   const agora = envios.slice(0, LIMITE_ENVIOS), resto = envios.slice(LIMITE_ENVIOS);
   let enviados = 0, falhas = 0;
@@ -1207,9 +1256,9 @@ async function tratarUpdate(u, ctx) {
       if (!c) return responder(ref.ref ? "N\xE3o achei esse culto." : "N\xE3o achei um culto seu. Use <code>/" + cmd + " 06/12 noite</code>");
       if (!podeNoCulto(meu, c)) return responder("S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o desse culto podem usar /" + cmd + ".");
       if (cmd === "lembrar") return responder("\u2705 Lembrete de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + ": " + resumo(await lembrar(ctx, c, reps[c.id], dest, meu.nome)));
-      const { confirmaram, pendentes } = await pendentesDoCulto(ctx, c);
+      const { confirmaram, naoPodem, pendentes } = await pendentesDoCulto(ctx, c);
       const ligado = (p) => (dest.porNome.get(p.k) || []).length ? "" : " <i>(sem Telegram)</i>";
-      const t = "<b>Confirma\xE7\xF5es</b> \xB7 " + cabecalho(c) + "\n\n\u2705 " + confirmaram.length + " confirmaram" + (confirmaram.length ? ": " + confirmaram.map((p) => h(p.nome)).join(", ") : "") + "\n\u23F3 " + pendentes.length + " pendente" + (pendentes.length === 1 ? "" : "s") + (pendentes.length ? ":\n" + pendentes.map((p) => "\u2022 " + h(p.nome) + " \u2014 " + h(p.funcoes) + ligado(p)).join("\n") : "");
+      const t = "<b>Confirma\xE7\xF5es</b> \xB7 " + cabecalho(c) + "\n\n\u2705 " + confirmaram.length + " confirmaram" + (confirmaram.length ? ": " + confirmaram.map((p) => h(p.nome)).join(", ") : "") + (naoPodem.length ? "\n\u274C " + naoPodem.length + " n\xE3o pode" + (naoPodem.length === 1 ? "" : "m") + ": " + naoPodem.map((p) => h(p.nome) + " (" + h(p.funcoes) + ")").join(", ") : "") + "\n\u23F3 " + pendentes.length + " pendente" + (pendentes.length === 1 ? "" : "s") + (pendentes.length ? ":\n" + pendentes.map((p) => "\u2022 " + h(p.nome) + " \u2014 " + h(p.funcoes) + ligado(p)).join("\n") : "");
       return responder(t, pendentes.length ? { inline_keyboard: [[{ text: "\u{1F514} Cobrar os pendentes", callback_data: ("cb|" + c.id).slice(0, 64) }]] } : null);
     }
     case "trocar": {
@@ -1300,22 +1349,17 @@ async function tratarBotao(q, ctx) {
     const linha = q.message.reply_markup && q.message.reply_markup.inline_keyboard || [];
     const novaLinha = acao === "c1" ? [{ text: "\u2705 Confirmado \xB7 " + dataCurta(c.data) + " \u2014 n\xE3o posso mais", callback_data: "c0|" + c.id }] : [{ text: "\u274C Avisado \xB7 " + dataCurta(c.data) + " \u2014 consigo ir", callback_data: "c1|" + c.id }];
     const teclado = { inline_keyboard: linha.map((l) => l.some((b) => String(b.callback_data || "").endsWith("|" + c.id)) ? novaLinha : l) };
+    const antes = await ctx.fs.get("confirmacoes/" + id);
     if (acao === "c1") {
-      await ctx.fs.set("confirmacoes/" + id, { culto: c.id, nome: p.nome, em: ctx.agora, por: meu.email });
+      await avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(", ") }, dest, { email: meu.email, chatId }, antes && antes.status === "nao" ? "nao" : "");
+      await ctx.fs.set("confirmacoes/" + id, { culto: c.id, nome: p.nome, status: "sim", em: ctx.agora, por: meu.email });
       await trocarBotoes(teclado);
       return aviso("Presen\xE7a confirmada \u2705");
     }
-    await ctx.fs.del("confirmacoes/" + id);
-    const texto = "\u26A0\uFE0F <b>" + h(p.nome) + "</b> avisou que <b>n\xE3o pode</b>\n<b>" + h(tituloDe(c)) + "</b> \xB7 " + h(dataCurta(c.data)) + "\nFun\xE7\xE3o: " + h(p.funcoes.join(", "));
-    const esc = dest.lista.filter((d) => d.papel === "escalador" && d.chatId !== chatId);
-    const vistos = /* @__PURE__ */ new Set();
-    for (const d of esc) {
-      if (vistos.has(d.chatId)) continue;
-      vistos.add(d.chatId);
-      await enviar2(ctx, d.chatId, texto);
-    }
+    await ctx.fs.set("confirmacoes/" + id, { culto: c.id, nome: p.nome, status: "nao", em: ctx.agora, por: meu.email });
+    const r = await avisarAusencia(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(", ") }, dest, { email: meu.email, chatId });
     await trocarBotoes(teclado);
-    return aviso(esc.length ? "Ok! O escalador foi avisado." : "Ok, anotado.");
+    return aviso(r.enviados ? "Ok! Avisamos o escalador, o l\xEDder de adora\xE7\xE3o e a banda (" + r.enviados + ")." : "Ok, anotado no app.");
   }
   if (acao === "cb") {
     const c = await ctx.fs.get("cultos/" + valor);

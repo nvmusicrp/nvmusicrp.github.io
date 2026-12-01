@@ -28,6 +28,7 @@ service cloud.firestore {
 
     function escalador()  { return ehDono() || (logado() && membro() && papel() == 'escalador'); }
     function integrante() { return escalador() || (logado() && membro() && papel() == 'integrante'); }
+    function meuNome()    { return get(/databases/$(database)/documents/membros/$(email())).data.nome; }
     function leitor()     { return escalador() || (logado() && (membro() || consultaAberta())); }
 
     // Escala, músicas, avisos e versão dos dados: todos leem, só o escalador altera
@@ -65,6 +66,15 @@ service cloud.firestore {
     match /notificacoes/{id} {
       allow create: if integrante() && request.resource.data.por == email() && request.resource.data.pendente == true;
       allow read: if escalador() || (logado() && resource.data.por == email());
+    }
+    // Fotos de perfil (id = nome sem acento, com hífens): escalador troca qualquer uma;
+    // integrante só a própria (o nome da foto tem que ser o nome do seu cadastro)
+    match /fotos/{id} {
+      allow read: if leitor();
+      allow create, update: if (escalador() || (integrante() && request.resource.data.nome == meuNome()
+                                 && (resource == null || resource.data.nome == meuNome())))
+                            && request.resource.data.img is string && request.resource.data.img.size() < 300000;
+      allow delete: if escalador() || (integrante() && resource.data.nome == meuNome());
     }
     // "privado/..." não tem regra de propósito: só o robô acessa
   }

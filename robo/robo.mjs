@@ -54,6 +54,21 @@ export async function rodadaAvisos(ctx, { semEspera = false, fila = true } = {})
     const { dest } = await pessoas(ctx);
     envios.push(...N.montarEnvios(det, dest, ctx.app));
   }
+  // Avisos (horários, prazos...) editados no app ou vindos do PDF: comunicado para todos.
+  // Só avisa quando o texto fica igual por duas rodadas seguidas (não avisa no meio da edição).
+  const cfg = await ctx.fs.get('config/geral');
+  const hCfg = cfg ? JSON.stringify(['horarios', 'prazos', 'apoio', 'recs'].map(k => cfg[k] || [])) : '';
+  if (!estado.iniciado || estado.avisos === undefined) { novo.avisos = hCfg; novo.avisosVisto = hCfg; }
+  else {
+    novo.avisos = estado.avisos; novo.avisosVisto = hCfg;
+    if (hCfg && hCfg !== estado.avisos && hCfg === estado.avisosVisto) {
+      const { dest } = await pessoas(ctx);
+      const texto = '📌 <b>Avisos atualizados</b>\n\n' + N.textoAvisos(cfg) + '\n\n' + N.link(ctx.app, 'avisos', 'Ver no app');
+      const vistos = new Set();
+      for (const d of dest.lista) if (!vistos.has(d.chatId)) { vistos.add(d.chatId); envios.push({ chatId: d.chatId, email: d.email, texto, tipo: 'avisos' }); }
+      novo.avisos = hCfg;
+    }
+  }
   const agora = envios.slice(0, LIMITE_ENVIOS), resto = envios.slice(LIMITE_ENVIOS);
   let enviados = 0, falhas = 0;
   for (const e of agora) {
@@ -158,9 +173,10 @@ export async function tratarUpdate(u, ctx) {
       if (!c) return responder(ref.ref ? 'Não achei esse culto.' : 'Não achei um culto seu. Use <code>/' + cmd + ' 06/12 noite</code>');
       if (!A.podeNoCulto(meu, c)) return responder('Só o escalador ou o líder de adoração desse culto podem usar /' + cmd + '.');
       if (cmd === 'lembrar') return responder('✅ Lembrete de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ': ' + A.resumo(await A.lembrar(ctx, c, reps[c.id], dest, meu.nome)));
-      const { confirmaram, pendentes } = await A.pendentesDoCulto(ctx, c);
+      const { confirmaram, naoPodem, pendentes } = await A.pendentesDoCulto(ctx, c);
       const ligado = p => (dest.porNome.get(p.k) || []).length ? '' : ' <i>(sem Telegram)</i>';
       const t = '<b>Confirmações</b> · ' + N.cabecalho(c) + '\n\n✅ ' + confirmaram.length + ' confirmaram' + (confirmaram.length ? ': ' + confirmaram.map(p => N.h(p.nome)).join(', ') : '')
+        + (naoPodem.length ? '\n❌ ' + naoPodem.length + ' não pode' + (naoPodem.length === 1 ? '' : 'm') + ': ' + naoPodem.map(p => N.h(p.nome) + ' (' + N.h(p.funcoes) + ')').join(', ') : '')
         + '\n⏳ ' + pendentes.length + ' pendente' + (pendentes.length === 1 ? '' : 's') + (pendentes.length ? ':\n' + pendentes.map(p => '• ' + N.h(p.nome) + ' — ' + N.h(p.funcoes) + ligado(p)).join('\n') : '');
       return responder(t, pendentes.length ? { inline_keyboard: [[{ text: '🔔 Cobrar os pendentes', callback_data: ('cb|' + c.id).slice(0, 64) }]] } : null);
     }
@@ -259,18 +275,17 @@ async function tratarBotao(q, ctx) {
       ? [{ text: '✅ Confirmado · ' + N.dataCurta(c.data) + ' — não posso mais', callback_data: 'c0|' + c.id }]
       : [{ text: '❌ Avisado · ' + N.dataCurta(c.data) + ' — consigo ir', callback_data: 'c1|' + c.id }];
     const teclado = { inline_keyboard: linha.map(l => l.some(b => String(b.callback_data || '').endsWith('|' + c.id)) ? novaLinha : l) };
+    const antes = await ctx.fs.get('confirmacoes/' + id);
     if (acao === 'c1') {
-      await ctx.fs.set('confirmacoes/' + id, { culto: c.id, nome: p.nome, em: ctx.agora, por: meu.email });
+      await A.avisarConfirmacao(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: meu.email, chatId }, antes && antes.status === 'nao' ? 'nao' : '');
+      await ctx.fs.set('confirmacoes/' + id, { culto: c.id, nome: p.nome, status: 'sim', em: ctx.agora, por: meu.email });
       await trocarBotoes(teclado);
       return aviso('Presença confirmada ✅');
     }
-    await ctx.fs.del('confirmacoes/' + id);
-    const texto = '⚠️ <b>' + N.h(p.nome) + '</b> avisou que <b>não pode</b>\n' + '<b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.h(N.dataCurta(c.data)) + '\nFunção: ' + N.h(p.funcoes.join(', '));
-    const esc = dest.lista.filter(d => d.papel === 'escalador' && d.chatId !== chatId);
-    const vistos = new Set();
-    for (const d of esc) { if (vistos.has(d.chatId)) continue; vistos.add(d.chatId); await enviar(ctx, d.chatId, texto); }
+    await ctx.fs.set('confirmacoes/' + id, { culto: c.id, nome: p.nome, status: 'nao', em: ctx.agora, por: meu.email });
+    const r = await A.avisarAusencia(ctx, c, { nome: p.nome, funcoes: p.funcoes.join(', ') }, dest, { email: meu.email, chatId });
     await trocarBotoes(teclado);
-    return aviso(esc.length ? 'Ok! O escalador foi avisado.' : 'Ok, anotado.');
+    return aviso(r.enviados ? 'Ok! Avisamos o escalador, o líder de adoração e a banda (' + r.enviados + ').' : 'Ok, anotado no app.');
   }
 
   // Cobrar pendentes (botão do /pendentes)

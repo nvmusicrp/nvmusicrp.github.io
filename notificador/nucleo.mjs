@@ -210,14 +210,22 @@ export const TEXTO_AJUDA = 'Para receber os avisos, abra o app NV Music, vá em 
 export const TEXTO_CODIGO_RUIM = 'Este link de conexão não vale mais. Abra o app, vá em <b>Minha conta</b> e toque em <b>Conectar Telegram</b> de novo.';
 export const TEXTO_PAROU = 'Pronto, você não vai mais receber avisos aqui. Para voltar, use <b>Conectar Telegram</b> no app.';
 
+/** Além da banda do culto, recebem todo repertório publicado: perfil Consulta (som, projeção, LIBRAS),
+ *  escaladores e quem é líder de adoração em algum culto futuro. */
+export function acompanhamRepertorios(dest, futuros) {
+  const lideres = new Set((futuros || []).map(c => norm(c.lider)).filter(Boolean));
+  return dest.lista.filter(d => d.papel === 'consulta' || d.papel === 'escalador' || (d.nome && lideres.has(norm(d.nome))));
+}
+
 /** Monta todas as mensagens a partir das mudanças detectadas. Uma mensagem por pessoa e assunto; sem repetir chat. */
 export function montarEnvios(det, dest, app) {
   const envios = [];
   const manda = (lista, texto, tipo, teclado) => { const vistos = new Set(); for (const d of lista) { if (vistos.has(d.chatId)) continue; vistos.add(d.chatId); envios.push({ chatId: d.chatId, email: d.email, texto, tipo, ...(teclado ? { teclado } : {}) }); } };
   for (const [k, p] of det.escala) manda(dest.porNome.get(k) || [], textoEscala(p, app), 'escala', tecladoConfirmar(p.itens.map(i => i.culto)));
+  const extras = acompanhamRepertorios(dest, det.futuros);
   for (const x of det.repertorios) {
     const nomes = [...pessoasCulto(x.culto).keys()];
-    const lista = [...nomes.flatMap(k => dest.porNome.get(k) || []), ...dest.lista.filter(d => d.papel === 'consulta')]
+    const lista = [...nomes.flatMap(k => dest.porNome.get(k) || []), ...extras]
       .filter(d => !x.rep.por || d.email !== x.rep.por);
     manda(lista, textoRepertorio(x, app), 'repertorio');
   }

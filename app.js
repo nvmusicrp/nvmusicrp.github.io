@@ -10,9 +10,12 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.3.0', data:'2026-12-01', itens:['Foto no perfil: cada pessoa coloca a sua em Minha conta; o escalador coloca a de qualquer membro','As fotos aparecem na escala, na agenda e nos líderes de adoração']},
+  {versao:'2.2.2', data:'2026-12-01', itens:['Confirmar presença avisa pelo Telegram o líder de adoração e o escalador','Mudanças em Avisos chegam para todos pelo Telegram']},
+  {versao:'2.2.1', data:'2026-12-01', itens:['Botão "Não posso": fica marcado no culto (✗) e avisa pelo Telegram o escalador, o líder de adoração e a banda']},
   {versao:'2.2.0', data:'2026-12-01', itens:['Botões para avisar a banda pelo Telegram (escala, repertório, lembrete, cobrar confirmação e mensagem)','Comunicado para todos pelo Telegram, na tela Avisos']},
   {versao:'2.1.2', data:'2026-11-30', itens:['Leitor de PDF passa a vir junto com o app (mesma versão testada), corrigindo a escala de dezembro que mostrava só alguns cultos']},
   {versao:'2.1.1', data:'2026-11-30', itens:['Importação do PDF aceita o formato de dezembro ("02 DE DEZEMBRO", XX, cultos sem líder e eventos como Musical de Natal e Culto da Virada)']},
@@ -89,6 +92,7 @@ let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null
 let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '', notifTxt = {}, notifEnviando = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
 let cultos = [], reps = {}, confs = [], config = null, acervo = [];
+let fotos = {}, fotoAlvo = '';   // fotos: slug do nome -> imagem (data URL, ~20 KB)
 let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
 const transp = {};
 let draft = null, edraft = null, cfgDraft = null, delArm = null, libQ = '', soMeus = false;
@@ -158,11 +162,15 @@ async function delCulto(id){
   await db.collection('cultos').doc(id).delete(); if(reps[id]) await db.collection('repertorios').doc(id).delete();
 }
 const confId = (cid, nome) => cid + '__' + norm(nome).replace(/[^a-z0-9]+/g,'-');
-async function setConf(cid, nome, on){
+// estado: 'sim' (confirmou), 'nao' (avisou que não pode) ou '' (apaga)
+async function setConf(cid, nome, estado){
   const id = confId(cid, nome);
-  const r = db.collection('confirmacoes').doc(id); if(on) await r.set({culto:cid, nome, em:Date.now(), por:(authUser&&authUser.email)||''}); else await r.delete();
+  const r = db.collection('confirmacoes').doc(id); if(estado) await r.set({culto:cid, nome, status:estado, em:Date.now(), por:(authUser&&authUser.email)||''}); else await r.delete();
 }
-const confirmado = (cid, nome) => confs.some(x=>x.id===confId(cid, nome));
+const confDe = (cid, nome) => confs.find(x=>x.id===confId(cid, nome));
+const confirmado = (cid, nome) => { const x = confDe(cid, nome); return !!x && x.status !== 'nao'; };
+const naoPode = (cid, nome) => { const x = confDe(cid, nome); return !!x && x.status === 'nao'; };
+const marcaConf = (cid, nome) => confirmado(cid, nome) ? ' <span class="ok" title="Confirmou presença">✓</span>' : naoPode(cid, nome) ? ' <span class="nao" title="Avisou que não pode">✗ não pode</span>' : '';
 async function saveConfig(cf){ await db.doc('config/geral').set(cf); }
 function toast(t, ms){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove('show'), ms || 2400); }
 async function guarded(fn, ok){
@@ -209,15 +217,16 @@ function songRows(c, full){
 function escalaBox(c, full){
   const e = c.escala||{}, q = tipoOf(c) === 'Quarta';
   const pos = p => { const v = e[p]; if(isVago(v)) return ''; const n = isNenhum(v) ? '—' : v;
-    return '<div class="pos'+(isMe(v)?' me':'')+'"><span>'+esc(p)+'</span><b>'+esc(n)+(full&&!isNenhum(v)&&confirmado(c.id,v)?' <span class="ok" title="Confirmou presença">✓</span>':'')+'</b></div>'; };
+    return '<div class="pos'+(isMe(v)?' me':'')+'"><span>'+esc(p)+'</span><b>'+esc(n)+(full&&!isNenhum(v)?marcaConf(c.id,v):'')+'</b></div>'; };
   const vagas = POS.filter(p=>isVago(e[p]) && !(q && (p==='Guitarra' || VOCAL.includes(p))));
-  return '<p class="lider'+(isMe(c.lider)?' me':'')+'">Líder de adoração: <b>'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider):'a definir')+'</b>'+(full&&c.lider&&confirmado(c.id,c.lider)?' <span class="ok">✓</span>':'')+'</p>'
+  return '<p class="lider'+(isMe(c.lider)?' me':'')+'">Líder de adoração: <b>'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider):'a definir')+'</b>'+(full&&c.lider&&!isNenhum(c.lider)?marcaConf(c.id,c.lider):'')+'</p>'
     +'<div class="esc"><div><h3>Banda</h3>'+BANDA.map(pos).join('')+'</div>'
     +(VOCAL.some(p=>!isVago(e[p]))?'<div><h3>Vocal</h3>'+VOCAL.map(pos).join('')+'</div>':'')+'</div>'
     +(vagas.length?'<p class="sem">Sem escalado: '+esc(vagas.join(', '))+'</p>':'');
 }
 const AVC = [['#e9e7ff','#5b5be6'],['#ffe7e1','#d4553f'],['#dff5ef','#13866d'],['#fff1d3','#a8701a'],['#e3eeff','#2f63cf'],['#fbe4f2','#b9397f']];
-function av(n, cls){ const s = String(n||'?'); let h = 0; for(const ch of norm(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; const [bg,fg] = AVC[h % AVC.length];
+function av(n, cls){ const f = fotos[slug(n||'')]; if(f) return '<img class="avt '+(cls||'')+'" src="'+esc(f)+'" alt="" aria-hidden="true">';
+  const s = String(n||'?'); let h = 0; for(const ch of norm(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; const [bg,fg] = AVC[h % AVC.length];
   const ini = s.split(/\s+/).filter(w=>w && !/^(d[aeo]s?)$/i.test(w)).map(w=>w[0]).slice(0,2).join('').toUpperCase();
   return '<span class="avt '+(cls||'')+'" style="background:'+bg+';color:'+fg+'" aria-hidden="true">'+esc(ini||'?')+'</span>'; }
 const CAL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
@@ -243,12 +252,12 @@ function viewAgenda(){
   o += eu ? '<div class="chips" style="margin:0 0 16px"><button class="chip'+(soMeus?'':' on')+'" data-meus="0">Todos os cultos</button><button class="chip'+(soMeus?' on':'')+'" data-meus="1">Onde estou escalado</button></div>' : '';
   if(h){
     const p = papelDe(h), n = nMus(h);
-    const meu = pessoasDe(h).find(isMe), conf = meu && confirmado(h.id, meu);
+    const meu = pessoasDe(h).find(isMe), conf = meu && confirmado(h.id, meu), nao = meu && naoPode(h.id, meu);
     o += '<div class="hero"><div class="hlabel">Próximo culto · '+esc(titleOf(h))+'</div>'
       +'<div class="hdate">'+CAL+esc(cap(fmtHero(h.data)))+(h.hora?', '+esc(hm(h.hora)):'')+(h.chegada?' · chegada '+esc(hm(h.chegada)):'')+'</div>'
       +'<div class="inner"><div class="who2">'+av(h.lider||'?')+'<div><div class="nm">'+esc(h.lider||'Líder a definir')+'</div><div class="rl">Líder de adoração</div></div></div>'
       +(p.length?'<p class="rl" style="margin:10px 0 0">Você está escalado como <b style="color:var(--acc)">'+esc(p.join(' e '))+'</b></p>':'')
-      +'<div class="btns" style="margin-top:14px">'+(meu&&canMember?(conf?'<button class="btn" data-conf="0" data-cid="'+esc(h.id)+'">✓ Confirmado</button>':'<button class="btn pri" data-conf="1" data-cid="'+esc(h.id)+'">Confirmar</button>'):'')
+      +'<div class="btns" style="margin-top:14px">'+(meu&&canMember?(conf?'<button class="btn" data-conf="0" data-cid="'+esc(h.id)+'">✓ Confirmado</button>':nao?'<button class="btn" data-conf="0" data-cid="'+esc(h.id)+'">✗ Avisei que não posso</button>':'<button class="btn pri" data-conf="1" data-cid="'+esc(h.id)+'">Confirmar</button><button class="btn" data-conf="n" data-cid="'+esc(h.id)+'">Não posso</button>'):'')
       +'<a class="btn'+(meu&&canMember?'':' pri')+'" href="#ver-'+esc(h.id)+'">Ver culto</a></div></div></div>'
       +'<h2>Escala</h2><div class="card">'+escalaBox(h, false)+'</div>'
       +'<h2>Repertório</h2><div class="card">'+(n?songRows(h,false):'<p class="muted" style="margin:0">Ainda não publicado. Prazo: '+esc(fmtLong(prazo(h)))+'.</p>')+'</div>';
@@ -267,7 +276,7 @@ function viewCulto(id){
     +'<div class="dperson">'+av(c.lider||'?','lg')+'<div style="padding-bottom:6px"><div class="nm">'+(c.lider&&!isNenhum(c.lider)?liderLink(c.lider).replace('class="lnk"','class="lnk" style="color:inherit"'):'Líder a definir')+'</div><div class="rl">Líder de adoração</div></div></div>'
     +(c.extra&&tipoOf(c)!=='Especial'?'<div style="margin-top:8px"><span class="tag" style="background:var(--key)">'+esc(c.extra)+'</span></div>':'')
     +'<h2>Escala</h2><div class="card">'+escalaBox(c, true)
-    +(meus.length&&canMember&&futuro?'<div class="btns">'+(confirmado(c.id,meus[0])?'<button class="btn" data-conf="0">✓ Presença confirmada · desfazer</button>':'<button class="btn pri" data-conf="1">Confirmar minha presença</button>')+'</div>':'')
+    +(meus.length&&canMember&&futuro?'<div class="btns">'+(confirmado(c.id,meus[0])?'<button class="btn" data-conf="0">✓ Presença confirmada · desfazer</button><button class="btn" data-conf="n">Não vou poder</button>':naoPode(c.id,meus[0])?'<button class="btn" data-conf="0">✗ Avisei que não posso · desfazer</button><button class="btn pri" data-conf="1">Vou poder, confirmar</button>':'<button class="btn pri" data-conf="1">Confirmar minha presença</button><button class="btn" data-conf="n">Não posso</button>')+'</div>':'')
     +(!eu?'<p class="sem">Toque no seu perfil, no topo, e escolha seu nome para ver seu lugar destacado e confirmar presença.</p>':'')
     +'<div class="btns">'+(isAdmin?'<a class="btn" href="#escala-'+esc(c.id)+'">Editar escala</a>':'')+'<button class="btn" data-copy="esc">Copiar escala</button></div></div>'
     +'<h2>Repertório</h2><div class="card">'
@@ -293,12 +302,12 @@ function cardNotificar(c, n, futuro){
     +'<label for="notiftxt" style="margin-top:14px">Mensagem para a banda</label><textarea id="notiftxt" data-ntk="'+esc(c.id)+'" rows="3" placeholder="Ex.: chegar 30 min antes para ensaiar a música nova">'+esc(notifTxt[c.id]||'')+'</textarea>'
     +'<div class="btns">'+botaoNotif('mensagem','Enviar mensagem',c.id,' pri')+'</div></div>';
 }
-async function enviarNotif(tipo, cid){
+async function enviarNotif(tipo, cid, extra){
   const k = tipo+'|'+cid, texto = tipo==='mensagem' ? String(notifTxt[cid]||'').trim() : '';
   if(tipo==='mensagem' && !texto){ toast('Escreva a mensagem primeiro'); return; }
   notifEnviando = k; delArm = null; render();
   const id = 'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-  const ok = await guarded(()=>db.doc('notificacoes/'+id).set({tipo, culto:cid==='todos'?'':cid, texto, por:authUser.email.toLowerCase(), em:Date.now(), pendente:true}));
+  const ok = await guarded(()=>db.doc('notificacoes/'+id).set({tipo, culto:cid==='todos'?'':cid, texto, por:authUser.email.toLowerCase(), em:Date.now(), pendente:true, ...((extra&&extra.campos)||{})}));
   if(!ok){ notifEnviando = ''; render(); return; }
   let msg = 'Na fila: chega em até 5 minutos.';
   try{
@@ -309,7 +318,7 @@ async function enviarNotif(tipo, cid){
     }
   }catch(e){ console.error(e); }
   if(!/^⚠️/.test(msg) && tipo==='mensagem') notifTxt[cid] = '';
-  notifEnviando = ''; render(); toast(msg, 6000);
+  notifEnviando = ''; render(); toast(extra&&extra.msg&&!/^⚠️/.test(msg) ? extra.msg : msg, 6000);
 }
 function viewRep(){
   const d = draft, c = cultos.find(x=>x.id===d.id);
@@ -537,6 +546,39 @@ function viewPendente(){
   return '<div class="card empty" style="margin-top:20px"><h1>Acesso aguardando liberação</h1><p class="muted">Você entrou como <b>'+esc(authUser&&authUser.email)+'</b>. Seu pedido já foi enviado; assim que o responsável pela escala liberar, esta tela muda sozinha.</p>'
     +'<div class="btns" style="justify-content:center"><button class="btn" id="sair">Sair</button></div></div>';
 }
+/* ---------- Fotos de perfil ---------- */
+function podeFoto(nome){ return !!nome && (isAdmin || (canMember && membro && norm(membro.nome) === norm(nome))); }
+function botoesFoto(nome){
+  const tem = !!fotos[slug(nome)];
+  return '<button class="btn" data-foto="'+esc(nome)+'">📷 '+(tem?'Trocar foto':'Adicionar foto')+'</button>'
+    +(tem?'<button class="btn" data-semfoto="'+esc(nome)+'">'+(delArm==='f:'+slug(nome)?'Toque de novo para remover':'Remover')+'</button>':'');
+}
+function cardFoto(){
+  if(!authUser || !membro || !membro.nome || !canMember) return '';
+  return '<h2>Sua foto</h2><div class="card"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">'+av(membro.nome,'lg')
+    +'<div><div style="font-weight:600">'+esc(membro.nome)+'</div><div class="mini">Aparece na escala, na agenda e para os líderes de adoração.</div></div></div>'
+    +'<div class="btns">'+botoesFoto(membro.nome)+'</div></div>';
+}
+// Recorta no centro, reduz para 320×320 e comprime (cabe folgado num documento do Firestore)
+async function prepararFoto(arquivo){
+  const url = URL.createObjectURL(arquivo);
+  try{
+    const img = await new Promise((ok, erro)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = ()=>erro(new Error('Não consegui abrir essa imagem. Use JPG ou PNG.')); i.src = url; });
+    const lado = Math.min(img.naturalWidth, img.naturalHeight), T = 320;
+    const cv = document.createElement('canvas'); cv.width = T; cv.height = T;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,T,T);
+    cx.drawImage(img, (img.naturalWidth-lado)/2, (img.naturalHeight-lado)/2, lado, lado, 0, 0, T, T);
+    let q = 0.82, d = cv.toDataURL('image/jpeg', q);
+    while(d.length > 120000 && q > 0.4){ q -= 0.12; d = cv.toDataURL('image/jpeg', q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function salvarFoto(nome, arquivo){
+  if(!podeFoto(nome)){ toast('Você só pode trocar a sua própria foto.'); return; }
+  toast('Preparando a foto…', 8000);
+  let d; try{ d = await prepararFoto(arquivo); }catch(e){ toast(e.message, 5000); return; }
+  if(await guarded(()=>db.doc('fotos/'+slug(nome)).set({nome, img:d, por:authUser.email.toLowerCase(), em:Date.now()}), 'Foto salva')){ fotos[slug(nome)] = d; render(); }
+}
 function cardTelegram(){
   if(!authUser) return '';
   const bot = tgCfg && tgCfg.bot;
@@ -556,6 +598,7 @@ function viewConta(){
     +'<div class="card"><div class="who2" style="display:flex;gap:12px;align-items:center">'+av(eu||(authUser&&authUser.displayName)||'?')+'<div><div style="font-weight:700">'+esc((membro&&membro.nome)||(authUser&&authUser.displayName)||'Visitante')+'</div><div class="muted" style="font-size:14px">'+esc(authUser?authUser.email:'Modo demonstração')+' · '+esc(PAPEIS[papel]||papel)+'</div></div></div>'
     +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
     +(authUser?'<div class="btns"><button class="btn" id="sair">Sair</button></div>':'')+'</div>'
+    +cardFoto()
     +cardTelegram()
     +(isAdmin?'<h2>Administração</h2><div class="card list">'
       +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
@@ -568,7 +611,7 @@ function viewConta(){
 }
 function viewMembros(){
   const nomes = pessoas();
-  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+av(m.nome||m.id)+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</div></div></div>'
+  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+(m.nome?'<button class="fotobtn" data-foto="'+esc(m.nome)+'" title="Trocar foto de '+esc(m.nome)+'">'+av(m.nome)+'<span class="cam">📷</span></button>':av(m.id))+'<div><div style="font-weight:600">'+esc(m.nome||'(sem nome)')+'</div><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</div></div></div>'
     +'<div style="display:flex;gap:6px;align-items:center"><select data-papel="'+esc(m.id)+'" aria-label="Perfil de '+esc(m.nome||m.id)+'" style="min-height:40px;width:auto">'+Object.keys(PAPEIS).map(p=>'<option value="'+p+'"'+(m.papel===p?' selected':'')+'>'+PAPEIS[p]+'</option>').join('')+'</select>'
     +(authUser&&m.id===authUser.email.toLowerCase()?'':'<button class="ico" data-rmembro="'+esc(m.id)+'" aria-label="Remover">'+(delArm==='m:'+m.id?'?':'✕')+'</button>')+'</div></div>';
   return '<a class="back" href="#conta">← Minha conta</a><h1>Membros e acessos</h1><p class="sub">Cada pessoa entra com a conta Google. O e-mail cadastrado aqui define o que ela pode fazer.</p>'
@@ -862,8 +905,22 @@ app.addEventListener('click', async e=>{
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
-  if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const on = b.dataset.conf==='1';
-    b.disabled = true; await guarded(()=>setConf(c.id, n, on), on?'Presença confirmada':'Confirmação desfeita'); render(); return; }
+  if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const v = b.dataset.conf;
+    if(v==='n'){
+      const k = 'nao|'+c.id; if(delArm !== k){ delArm = k; b.textContent = 'Toque de novo: avisar que não posso'; return; }
+      delArm = null; b.disabled = true;
+      if(await guarded(()=>setConf(c.id, n, 'nao'))){
+        if(tgCfg && tgCfg.bot) enviarNotif('naoposso', c.id); else { toast('Anotado: você não pode neste culto.'); render(); }
+      } else render();
+      return;
+    }
+    const antes = naoPode(c.id, n) ? 'nao' : '';
+    b.disabled = true;
+    if(await guarded(()=>setConf(c.id, n, v==='1'?'sim':''))){
+      if(v==='1' && tgCfg && tgCfg.bot) enviarNotif('confirmou', c.id, {campos:{antes}, msg: antes ? 'Confirmado! Avisamos a banda que você vai poder.' : 'Presença confirmada ✅'});
+      else { toast(v==='1'?'Presença confirmada':'Desfeito'); render(); }
+    } else render();
+    return; }
   if(b.dataset.notif){ const k = b.dataset.notif+'|'+b.dataset.cid; if(notifEnviando) return; if(delArm !== 'n:'+k){ delArm = 'n:'+k; render(); return; } enviarNotif(b.dataset.notif, b.dataset.cid); return; }
   if(b.dataset.copy){ const c = cultos.find(x=>x.id===r.slice(4)); if(c) copy(b.dataset.copy==='rep'?zapRep(c):zapEsc(c)); return; }
   if(b.id === 'copymes'){ copy('*ESCALA '+mesNome(mesSel).toUpperCase()+'*\n\n'+sorted().filter(c=>(c.data||'').startsWith(mesSel)).map(zapEsc).join('\n\n')); return; }
@@ -881,6 +938,11 @@ app.addEventListener('click', async e=>{
   }
   if(b.id === 'entrar'){ entrarGoogle(); return; }
   if(b.id === 'sair'){ if(window.firebase) firebase.auth().signOut(); return; }
+  if(b.dataset.foto){ fotoAlvo = b.dataset.foto; let i = document.getElementById('fotoinput');
+    if(!i){ i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'fotoinput'; i.hidden = true; document.body.appendChild(i);
+      i.addEventListener('change', ()=>{ const f = i.files && i.files[0]; i.value = ''; if(f && fotoAlvo) salvarFoto(fotoAlvo, f); }); }
+    i.click(); return; }
+  if(b.dataset.semfoto){ const n = b.dataset.semfoto, k = 'f:'+slug(n); if(!podeFoto(n)) return; if(delArm !== k){ delArm = k; render(); return; } delArm = null; if(await guarded(()=>db.doc('fotos/'+slug(n)).delete(), 'Foto removida')){ delete fotos[slug(n)]; render(); } return; }
   if(b.id === 'tgconectar'){
     const a = new Uint8Array(12); crypto.getRandomValues(a);
     const cod = Array.from(a, x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
@@ -1019,6 +1081,7 @@ function assinar(){
   on(db.collection('repertorios'), s=>{ const m = {}; for(const d of s.docs) m[d.id] = d.data(); reps = m; gotR = true; ready(!s.metadata.fromCache); }, 'repertorios');
   const re = () => { if(loaded && !editing()) render(); };
   on(db.collection('confirmacoes'), s=>{ confs = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'confirmacoes');
+  on(db.collection('fotos'), s=>{ const f = {}; s.docs.forEach(d=>{ const x = d.data(); if(x && x.img) f[d.id] = x.img; }); fotos = f; re(); }, 'fotos');
   on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'acervo');
   on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
   on(db.doc('meta/app'), s=>{

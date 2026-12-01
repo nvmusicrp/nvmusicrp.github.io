@@ -1,5 +1,26 @@
 # Histórico de versões
 
+## App 2.3.0 — 01/12/2026
+- Foto de perfil: coleção "fotos" (id = slug do nome, campos nome, img em data URL JPEG 320×320, por, em).
+  A pessoa troca a própria em Minha conta; o escalador troca a de qualquer membro tocando no avatar em
+  Membros e acessos. av() mostra a foto em todo o app. Regras novas para "fotos" (limite de 300 KB).
+
+## App 2.2.2 + Robô 3.4 — 01/12/2026
+- Confirmar presença (app ou Telegram) avisa o líder de adoração e os escaladores; quem tinha dito
+  "não posso" e confirma avisa também a banda ("agora vai poder"). App manda tipo "confirmou" com "antes".
+- Avisos (horários, prazos, apoio, recomendações) editados no app ou importados do PDF viram comunicado
+  para todos no Telegram, depois de ficarem iguais por duas rodadas (até ~10 min).
+
+## App 2.2.1 + Robô 3.3 — 01/12/2026
+- Confirmação passa a ter estado: status "sim" ou "nao" (documento sem status = sim, como antes).
+- App: botão "Não posso" (toque duplo) no culto e na Agenda; o culto mostra "✗ não pode" ao lado do nome.
+- "Não posso" (no app ou no Telegram) avisa pelo Telegram os escaladores, o líder de adoração e os
+  demais escalados do culto. /pendentes mostra quem não pode; Cobrar não incomoda quem já avisou.
+
+## Robô 3.2 — 01/12/2026
+- Repertório publicado também vai para todos os escaladores e para quem é líder de adoração
+  em algum culto futuro (além da banda do culto e do perfil Consulta). O autor não recebe.
+
 ## App 2.2.0 + Robô 3.1 — 01/12/2026
 - App: no culto, para o escalador e para o líder daquele culto, cartão "Avisar pelo Telegram"
   com Escala, Repertório, Lembrete, Cobrar confirmação e Mensagem (toque duplo para enviar).

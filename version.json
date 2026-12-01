@@ -1,8 +1,7 @@
 {
-  "versao": "2.2.0",
+  "versao": "2.3.0",
   "data": "2026-12-01",
   "notas": [
-    "Botões para avisar a banda pelo Telegram",
-    "Comunicado para todos pelo Telegram, na tela Avisos"
+    "Foto no perfil de cada pessoa"
   ]
 }
