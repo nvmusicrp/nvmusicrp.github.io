@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.3.1 — 01/12/2026
+- Membros e acessos: seção "Na escala, sem cadastro" para o escalador colocar a foto de quem ainda não
+  tem e-mail cadastrado. Página do líder de adoração: avatar com 📷 para o escalador.
+
 ## App 2.3.0 — 01/12/2026
 - Foto de perfil: coleção "fotos" (id = slug do nome, campos nome, img em data URL JPEG 320×320, por, em).
   A pessoa troca a própria em Minha conta; o escalador troca a de qualquer membro tocando no avatar em

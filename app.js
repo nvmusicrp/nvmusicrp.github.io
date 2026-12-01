@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.3.1', data:'2026-12-01', itens:['Escalador coloca foto de quem está na escala mesmo sem cadastro (Membros e acessos e página do líder de adoração)']},
   {versao:'2.3.0', data:'2026-12-01', itens:['Foto no perfil: cada pessoa coloca a sua em Minha conta; o escalador coloca a de qualquer membro','As fotos aparecem na escala, na agenda e nos líderes de adoração']},
   {versao:'2.2.2', data:'2026-12-01', itens:['Confirmar presença avisa pelo Telegram o líder de adoração e o escalador','Mudanças em Avisos chegam para todos pelo Telegram']},
   {versao:'2.2.1', data:'2026-12-01', itens:['Botão "Não posso": fica marcado no culto (✗) e avisa pelo Telegram o escalador, o líder de adoração e a banda']},
@@ -495,7 +496,9 @@ function viewLider(k){
   const songsHtml = lista.length ? lista.map(s=>'<div class="lsong"><div><div class="sname">'+esc(s.nome)+'</div><div class="mini">'+s.vezes+'× · última em '+esc(fmtShort(s.ultima))+(s.ultimoTom?' no tom <b>'+esc(s.ultimoTom)+'</b>':'')+' · <a class="lnk" href="'+esc(safeUrl(s.link)||ytSearch(s.nome))+'" target="_blank" rel="noopener">Ouvir</a></div></div>'
       +'<div class="tons">'+(Object.keys(s.tons).length?Object.entries(s.tons).sort((a,b)=>b[1]-a[1]).map(([t,n])=>'<span class="ton" title="'+esc(keyName(t))+'">'+esc(t)+(n>1?'<small>×'+n+'</small>':'')+'</span>').join(''):'<span class="muted">sem tom</span>')+'</div></div>').join('')
     : '<p class="muted" style="padding:16px;margin:0">'+(q?'Nenhuma música com esse nome.':'Nenhum repertório registrado neste período.')+'</p>';
-  return '<a class="back" href="#lideres">← Líderes</a><h1>'+esc(l.nome)+'</h1><p class="sub">Histórico como líder de adoração'+(isMe(l.nome)?' · é você':'')+'</p>'
+  return '<a class="back" href="#lideres">← Líderes</a>'
+    +(podeFoto(l.nome)?'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(l.nome)+'" title="Foto de '+esc(l.nome)+'">'+av(l.nome,'lg')+'<span class="cam">📷</span></button><h1 style="margin:0">'+esc(l.nome)+'</h1></div>':'<h1>'+esc(l.nome)+'</h1>')
+    +'<p class="sub">Histórico como líder de adoração'+(isMe(l.nome)?' · é você':'')+'</p>'
     +'<div class="chips" style="margin:0 0 16px"><button class="chip'+(ldAno==='tudo'?' on':'')+'" data-ldano="tudo">Todos os anos</button>'+anos.map(a=>'<button class="chip'+(a===ldAno?' on':'')+'" data-ldano="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>'
     +'<div class="stats"><div class="stat"><b>'+cs.filter(c=>c.data<=today()).length+'</b><span>cultos liderados</span></div><div class="stat"><b>'+comRep.length+'</b><span>repertórios</span></div><div class="stat"><b>'+songs.length+'</b><span>músicas diferentes</span></div></div>'
     +'<h2>Músicas e tons usados</h2><input id="ldq" type="search" placeholder="Buscar música" value="'+esc(ldQ)+'" aria-label="Buscar música do líder"><div class="card list" id="ldbox" style="margin-top:12px">'+songsHtml+'</div>'
@@ -552,6 +555,17 @@ function botoesFoto(nome){
   const tem = !!fotos[slug(nome)];
   return '<button class="btn" data-foto="'+esc(nome)+'">📷 '+(tem?'Trocar foto':'Adicionar foto')+'</button>'
     +(tem?'<button class="btn" data-semfoto="'+esc(nome)+'">'+(delArm==='f:'+slug(nome)?'Toque de novo para remover':'Remover')+'</button>':'');
+}
+// Quem aparece na escala mas ainda não tem cadastro: o escalador já pode pôr a foto
+function semCadastro(){
+  const tem = new Set(membros.map(m=>slug(m.nome||'')));
+  const nomes = new Map();
+  for(const c of cultos) for(const n of [c.lider, ...pessoasDe(c)]) { if(!n || isNenhum(n)) continue; const k = slug(n); if(k && !tem.has(k) && !nomes.has(k)) nomes.set(k, n); }
+  if(!nomes.size) return '';
+  const lista = [...nomes.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  return '<h2>Na escala, sem cadastro ('+lista.length+')</h2><p class="sub" style="margin-top:-6px">Toque no círculo para colocar a foto. Ela já aparece na escala; quando a pessoa for cadastrada com o mesmo nome, continua valendo.</p>'
+    +'<div class="card list">'+lista.map(n=>'<div class="lsong"><div style="display:flex;gap:12px;align-items:center"><button class="fotobtn" data-foto="'+esc(n)+'" title="Foto de '+esc(n)+'">'+av(n)+'<span class="cam">📷</span></button><div style="font-weight:600">'+esc(n)+'</div></div>'
+      +(fotos[slug(n)]?'<button class="btn" data-semfoto="'+esc(n)+'">'+(delArm==='f:'+slug(n)?'Toque de novo':'Remover foto')+'</button>':'<span></span>')+'</div>').join('')+'</div>';
 }
 function cardFoto(){
   if(!authUser || !membro || !membro.nome || !canMember) return '';
@@ -621,7 +635,8 @@ function viewMembros(){
     +'<label>Perfil</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
     +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+nomes.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
     +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem está na lista abaixo vê o app.</p></div>'
-    +'<h2>Membros ('+membros.length+')'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>';
+    +'<h2>Membros ('+membros.length+')'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>'
+    +semCadastro();
 }
 
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */

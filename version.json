@@ -1,7 +1,7 @@
 {
-  "versao": "2.3.0",
+  "versao": "2.3.1",
   "data": "2026-12-01",
   "notas": [
-    "Foto no perfil de cada pessoa"
+    "Foto de quem está na escala, mesmo sem cadastro"
   ]
 }
