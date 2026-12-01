@@ -1,0 +1,9 @@
+{
+  "name": "nvmusicrp-notificador",
+  "private": true,
+  "type": "module",
+  "description": "Robô do Telegram do app NV Music (roda no GitHub Actions)",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
