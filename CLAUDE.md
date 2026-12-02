@@ -47,7 +47,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `acervo/{m-slug-do-titulo}` | `{nome, artista, tom, categoria(classe), andamento, idade, tema, lideres:[], num, link, cifra, obs}` | escalador |
 | `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
 | `config/acesso` | `{consultaAberta:bool}` | escalador |
-| `config/nomes` | `{mesmos:{slug-do-nome:'Nome principal'}, funcoes:{slug:['Guitarra',…]}, atualizado, por}` — nomes da escala que são a mesma pessoa e funções de cada um no ministério (sem precisar de cadastro); usado em Membros e Gestão | escalador |
+| `config/nomes` | `{mesmos:{slug-do-nome:'Nome principal'}, funcoes:{slug:['Guitarra',…]}, naipes:{slug:'Tenor'}, atualizado, por}` — nomes da escala que são a mesma pessoa e funções de cada um no ministério (sem precisar de cadastro); usado em Membros e Gestão | escalador |
 | `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email, apelidos?:[]}` — apelidos = outros nomes da pessoa na escala | escalador |
 | `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
 | `meta/app` | `{schema, versaoApp}` | escalador |

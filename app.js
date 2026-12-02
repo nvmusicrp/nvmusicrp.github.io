@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.9.1';
+const APP_VERSION = '2.10.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.10.0', data:'2026-12-02', itens:['Gestão: para quem é Vocal, escolha o naipe (Soprano, Contralto, Tenor ou Barítono)','O naipe aparece na aba Membros: "Vocal (Tenor)"']},
   {versao:'2.9.1', data:'2026-12-02', itens:['Importar dados e Versão e manutenção foram para a aba Gestão']},
   {versao:'2.9.0', data:'2026-12-02', itens:['Nova aba Gestão (só escalador): funções de cada pessoa no ministério e perfil no app, em um lugar só','Dá para definir as funções de quem ainda não tem e-mail','Liberar acesso direto pela pessoa da escala, só informando o e-mail']},
   {versao:'2.8.0', data:'2026-12-02', itens:['Membros: o escalador junta dois nomes da escala que são a mesma pessoa (ex.: "Zé" e "José Silva"), mesmo sem e-mail']},
@@ -490,6 +491,9 @@ function viewLideres(){
     +(ls.length?'<div class="card list">'+ls.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Nenhum líder na escala ainda.</p></div>');
 }
 /* ---------- Membros (todos que servem no ministério) ---------- */
+const NAIPES = ['Soprano','Contralto','Tenor','Barítono'];
+// Funções em texto, com o naipe junto do Vocal: "Vocal (Tenor) · Violão"
+const funcsTxt = (e, lista) => (lista||e.funcs).map(f => f==='Vocal' && e.naipe ? 'Vocal ('+e.naipe+')' : f).join(' · ');
 const FUNC_EQ = ['Líder de adoração','Vocal','Teclado','Guitarra','Violão','Baixo','Bateria'];
 function equipe(){
   // apelidos (só o escalador lê os cadastros): juntam nomes diferentes da mesma pessoa
@@ -514,7 +518,7 @@ function equipe(){
   const hoje = today();
   return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
     return {...e, nomes:[...e.nomes], lista:cs, prox:cs.filter(x=>(x.c.data||'')>=hoje), feitos:cs.filter(x=>(x.c.data||'')<hoje),
-      decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)),
+      decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)), naipe:((nomesCfg && nomesCfg.naipes) || {})[e.k] || '',
       funcs:(decl[e.k]||[]).length ? FUNC_EQ.filter(f=>decl[e.k].includes(f)) : Object.entries(e.func).sort((a,b)=>b[1]-a[1]).map(([f])=>f)}; })
     .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
@@ -526,7 +530,7 @@ function viewEquipe(){
   const q = norm(eqQ);
   const lista = todos.filter(e => (eqF==='todos' || e.funcs.includes(eqF)) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
-      +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(e.funcs.join(' · ')):'ainda não escalado')+'</div></div>'
+      +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(funcsTxt(e)):'ainda não escalado')+'</div></div>'
       +'<span class="muted" aria-hidden="true">›</span></a>';
   return '<h1>Membros</h1><p class="sub">Todos que servem no ministério. Toque na pessoa para ver as escalas dela.</p>'
     +'<input id="eqq" type="search" placeholder="Buscar pessoa" value="'+esc(eqQ)+'" aria-label="Buscar pessoa">'
@@ -557,11 +561,11 @@ function viewPessoa(k){
   const mesAtual = today().slice(0,7);
   return '<a class="back" href="#equipe">← Membros</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
-    +'<p class="sub">'+(e.funcs.length?esc(e.funcs.join(' · ')):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
+    +'<p class="sub">'+(e.funcs.length?esc(funcsTxt(e)):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
 
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
-    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
+    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f==='Vocal'&&e.naipe?'Vocal ('+e.naipe+')':f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
     +(e.func['Líder de adoração']||isAdmin?'<div class="btns">'+(e.func['Líder de adoração']?'<a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a>':'')+(isAdmin?'<a class="btn" href="#gestao-'+esc(e.k)+'">Editar funções e acesso</a>':'')+'</div>':'')
     +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')
     +(ultimos.length?'<h2>Últimos cultos</h2><div class="card list">'+ultimos.map(linha).join('')+'</div>':'');
@@ -759,7 +763,7 @@ function viewGestao(){
   const lista = todos.filter(e => !q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q)) || (e.cad && e.cad.id.includes(q)));
   const semNome = membros.filter(m => !m.nome);
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
-    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.decl.length?esc(e.decl.join(' · ')):e.funcs.length?esc(e.funcs.join(' · '))+' <span class="mini">(pela escala)</span>':'sem função definida')+'</div></div>'
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.decl.length?esc(funcsTxt(e, e.decl)):e.funcs.length?esc(funcsTxt(e))+' <span class="mini">(pela escala)</span>':'sem função definida')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
   return '<h1>Gestão</h1><p class="sub">Pessoas, acessos, importação e manutenção do app.</p>'
     +'<div class="card list">'
@@ -788,6 +792,8 @@ function viewGestaoPessoa(k){
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
     +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">O que a pessoa faz no louvor. Aparece na aba Membros.</p>'
     +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
+    +'<div id="g-naipe"'+(marcadas.includes('Vocal')?'':' hidden')+'><label style="margin-top:14px">Naipe vocal</label><div class="chips" style="margin:0">'
+      +NAIPES.map(n=>chk('g-naipe', n, e.naipe===n, n, 'radio')).join('')+chk('g-naipe', '', !e.naipe, 'Não definido', 'radio')+'</div></div>'
     +(!e.decl.length && e.funcs.length?'<p class="sem">Marcadas pela escala. Ajuste e salve.</p>':'')+'</div>'
     +'<h2>Perfil no app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
@@ -799,7 +805,7 @@ function viewGestaoPessoa(k){
     +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
     +'<h2>Mesma pessoa com outro nome</h2>'+blocoJuntar(e);
 }
-async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
+async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, naipes:atual.naipes||{}, ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
 const LIBS = {xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', pdf:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', pdfWorker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js', zip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'};
 const carregados = {};
@@ -1108,6 +1114,7 @@ app.addEventListener('click', async e=>{
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
   if(b.dataset.gsalvar && isAdmin){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
     const funcs = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
+    const naipe = funcs.includes('Vocal') ? ((app.querySelector('input[name=g-naipe]:checked')||{}).value || '') : '';
     const papelN = (app.querySelector('input[name=g-papel]:checked')||{}).value || 'integrante';
     const apelidos = ($('#g-apelidos').value||'').split(',').map(x=>x.trim()).filter(x=>x && norm(x)!==norm(e.nome));
     const m = e.cad, emailN = m ? m.id : (($('#g-email')||{}).value||'').trim().toLowerCase();
@@ -1119,7 +1126,8 @@ app.addEventListener('click', async e=>{
     else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
     b.disabled = true;
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; if(funcs.length) funcoes[e.k] = funcs; else delete funcoes[e.k];
-    const ok = await guarded(async()=>{ await salvarNomesCfg({funcoes}); if(lote.length) await gravarLote(lote); });
+    const naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; if(naipe) naipes[e.k] = naipe; else delete naipes[e.k];
+    const ok = await guarded(async()=>{ await salvarNomesCfg({funcoes, naipes}); if(lote.length) await gravarLote(lote); });
     b.disabled = false;
     if(ok) toast(!m && emailN ? 'Acesso liberado para '+e.nome : !m ? 'Funções salvas (sem acesso ao app)' : 'Salvo');
     return; }
@@ -1238,6 +1246,7 @@ app.addEventListener('input', e=>{
 });
 app.addEventListener('change', async e=>{
   const t = e.target;
+  if(t.name === 'g-func' && t.value === 'Vocal'){ const n = $('#g-naipe'); if(n) n.hidden = !t.checked; return; }
   if(t.id === 'impfile' && t.files && t.files[0]){ processarArquivo(t.files[0]); return; }
   if(t.id === 'optAvisos'){ imp.opcoes.avisos = t.checked; return; }
   if(t.id === 'optCriar'){ imp.opcoes.criar = t.checked; render(); return; }

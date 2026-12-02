@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.10.0 — 02/12/2026
+- Gestão > pessoa: ao marcar Vocal aparece "Naipe vocal" (Soprano, Contralto, Tenor, Barítono ou não
+  definido). Gravado em `config/nomes.naipes`. Membros e Gestão mostram "Vocal (Tenor)".
+
 ## App 2.9.1 — 02/12/2026
 - O bloco "Administração" saiu de Minha conta: "Importar dados" e "Versão e manutenção" ficam no alto
   da aba Gestão (que passa a se chamar só "Gestão"). As telas de importação e manutenção voltam para Gestão.
