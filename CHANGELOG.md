@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## App 2.9.0 — 02/12/2026
+- Aba **Gestão** (#gestao, só escalador), no lugar de "Membros e acessos" (#membros abre a mesma tela).
+  Lista todas as pessoas (escala + cadastros) com funções e perfil; pedidos de acesso; adicionar pessoa;
+  consulta aberta.
+- Página #gestao-SLUG: **Funções no ministério** (Líder de adoração, Vocal, Teclado, Guitarra, Violão,
+  Baixo, Bateria — gravadas em `config/nomes.funcoes`, valem também para quem não tem e-mail) e
+  **Perfil no app** (Escalador / Integrante / Consulta, com e-mail e apelidos). Quem não tem acesso
+  ganha acesso informando o e-mail. O escalador não consegue rebaixar o próprio perfil.
+- Aba Membros usa as funções definidas na Gestão; se não houver, mostra as da escala.
+
 ## App 2.8.0 — 02/12/2026
 - Membros > página da pessoa (só escalador): "Mesma pessoa com outro nome na escala?" junta dois
   nomes (ex.: "Zé" e "José Silva") sem e-mail e sem alterar a escala. Grava em `config/nomes`

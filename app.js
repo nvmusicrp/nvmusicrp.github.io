@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.9.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.9.0', data:'2026-12-02', itens:['Nova aba Gestão (só escalador): funções de cada pessoa no ministério e perfil no app, em um lugar só','Dá para definir as funções de quem ainda não tem e-mail','Liberar acesso direto pela pessoa da escala, só informando o e-mail']},
   {versao:'2.8.0', data:'2026-12-02', itens:['Membros: o escalador junta dois nomes da escala que são a mesma pessoa (ex.: "Zé" e "José Silva"), mesmo sem e-mail']},
   {versao:'2.7.1', data:'2026-12-02', itens:['Repertório: só o escalador e o líder de adoração do culto publicam ou editam']},
   {versao:'2.7.0', data:'2026-12-02', itens:['Músicas: botão "Adicionar música" no alto da tela','Botão "Voltar ao início" no fim das telas compridas']},
@@ -121,7 +122,7 @@ async function lerCacheOuServidor(q, chave, dias, forcar){
   const s = await q.get(); try{ localStorage.setItem('cache:'+chave, String(Date.now())); }catch(e){}
   return s;
 }
-const precisaHist = r => !['agenda','conta','eu','avisos','membros',''].includes(r);
+const precisaHist = r => !['agenda','conta','eu','avisos',''].includes(r);
 async function carregarHistorico(forcar){
   if(!db || hist.estado === 'carregando' || (hist.estado === 'ok' && !forcar)) return;
   hist.estado = 'carregando';
@@ -507,20 +508,22 @@ function equipe(){
     if(c.lider) marca(c.lider, c, 'Líder de adoração');
     for(const p of POS) marca((c.escala||{})[p], c, /^Vocal/.test(p) ? 'Vocal' : p);
   }
-  for(const m of cad) if(m.nome) pessoa(m.nome);
+  for(const m of cad) if(m.nome){ const e = pessoa(m.nome); if(e) e.cad = m; }
+  const decl = (nomesCfg && nomesCfg.funcoes) || {};
   const hoje = today();
   return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
     return {...e, nomes:[...e.nomes], lista:cs, prox:cs.filter(x=>(x.c.data||'')>=hoje), feitos:cs.filter(x=>(x.c.data||'')<hoje),
-      funcs:Object.entries(e.func).sort((a,b)=>b[1]-a[1]).map(([f])=>f)}; })
+      decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)),
+      funcs:(decl[e.k]||[]).length ? FUNC_EQ.filter(f=>decl[e.k].includes(f)) : Object.entries(e.func).sort((a,b)=>b[1]-a[1]).map(([f])=>f)}; })
     .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
 const ehEu = e => e.nomes.some(isMe) || isMe(e.nome);
 function viewEquipe(){
   const todos = equipe();
-  const cont = f => todos.filter(e=>e.func[f]).length;
+  const cont = f => todos.filter(e=>e.funcs.includes(f)).length;
   if(eqF !== 'todos' && !cont(eqF)) eqF = 'todos';
   const q = norm(eqQ);
-  const lista = todos.filter(e => (eqF==='todos' || e.func[eqF]) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
+  const lista = todos.filter(e => (eqF==='todos' || e.funcs.includes(eqF)) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
       +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(e.funcs.join(' · ')):'ainda não escalado')+'</div></div>'
       +'<span class="muted" aria-hidden="true">›</span></a>';
@@ -535,13 +538,13 @@ function blocoJuntar(e){
   const mesmos = (nomesCfg && nomesCfg.mesmos) || {};
   const juntados = e.nomes.filter(n => n !== e.nome && mesmos[slug(n)]);
   const outros = equipe().filter(x => x.k !== e.k);
-  return '<details class="card" style="margin:0 0 14px"'+(juntados.length?' open':'')+'><summary style="cursor:pointer;font-weight:600">Mesma pessoa com outro nome na escala?</summary>'
+  return '<details class="card" style="margin:0 0 14px"'+(juntados.length?' open':'')+'><summary style="cursor:pointer;font-weight:600">'+(juntados.length?'Nomes juntados':'Juntar com outro nome da escala')+'</summary>'
     +'<p class="muted" style="margin:10px 0">Ex.: "Zé" e "José Silva". Junta os dois aqui, sem mudar a escala. Não precisa de e-mail.</p>'
     +(juntados.length?'<div class="chips" style="margin:0 0 10px">'+juntados.map(n=>'<button class="chip" data-separar="'+esc(n)+'" title="Separar">'+esc(n)+' ✕</button>').join('')+'</div>':'')
     +(outros.length?'<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="juntar-sel" style="flex:1;min-width:0"><option value="">Escolha o outro nome…</option>'+outros.map(x=>'<option value="'+esc(x.k)+'">'+esc(x.nome)+'</option>').join('')+'</select><button class="btn pri" data-juntar="'+esc(e.k)+'">Juntar</button></div>':'')
     +'</details>';
 }
-async function salvarMesmos(mesmos){ await db.doc('config/nomes').set({mesmos, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
+async function salvarMesmos(mesmos){ await salvarNomesCfg({mesmos}); }
 function viewPessoa(k){
   const e = equipe().find(x=>x.k===k);
   if(!e) return '<a class="back" href="#equipe">← Membros</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
@@ -554,11 +557,11 @@ function viewPessoa(k){
   return '<a class="back" href="#equipe">← Membros</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
     +'<p class="sub">'+(e.funcs.length?esc(e.funcs.join(' · ')):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
-    +(isAdmin?blocoJuntar(e):'')
+
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
-    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+' · '+e.func[f]+'×</span>').join('')+'</div>':'')
-    +(e.func['Líder de adoração']?'<div class="btns"><a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a></div>':'')
+    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
+    +(e.func['Líder de adoração']||isAdmin?'<div class="btns">'+(e.func['Líder de adoração']?'<a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a>':'')+(isAdmin?'<a class="btn" href="#gestao-'+esc(e.k)+'">Editar funções e acesso</a>':'')+'</div>':'')
     +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')
     +(ultimos.length?'<h2>Últimos cultos</h2><div class="card list">'+ultimos.map(linha).join('')+'</div>':'');
 }
@@ -695,16 +698,6 @@ function botoesFoto(nome){
     +(tem?'<button class="btn" data-semfoto="'+esc(nome)+'">'+(delArm==='f:'+slug(nome)?'Toque de novo para remover':'Remover')+'</button>':'');
 }
 // Quem aparece na escala mas ainda não tem cadastro: o escalador já pode pôr a foto
-function semCadastro(){
-  const tem = new Set(membros.map(m=>slug(m.nome||'')));
-  const nomes = new Map();
-  for(const c of cultos) for(const n of [c.lider, ...pessoasDe(c)]) { if(!n || isNenhum(n)) continue; const k = slug(n); if(k && !tem.has(k) && !nomes.has(k)) nomes.set(k, n); }
-  if(!nomes.size) return '';
-  const lista = [...nomes.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  return '<h2>Na escala, sem cadastro ('+lista.length+')</h2><p class="sub" style="margin-top:-6px">Toque no círculo para colocar a foto. Ela já aparece na escala; quando a pessoa for cadastrada com o mesmo nome, continua valendo.</p>'
-    +'<div class="card list">'+lista.map(n=>'<div class="lsong"><div style="display:flex;gap:12px;align-items:center"><button class="fotobtn" data-foto="'+esc(n)+'" title="Foto de '+esc(n)+'">'+av(n)+'<span class="cam">📷</span></button><div style="font-weight:600">'+esc(n)+'</div></div>'
-      +(fotos[slug(n)]?'<button class="btn" data-semfoto="'+esc(n)+'">'+(delArm==='f:'+slug(n)?'Toque de novo':'Remover foto')+'</button>':'<span></span>')+'</div>').join('')+'</div>';
-}
 const fotoPropria = () => !!(authUser && membro && membro.nome && canMember);
 function cardFoto(){
   if(!authUser || !membro || !membro.nome || !canMember) return '';
@@ -753,7 +746,7 @@ function viewConta(){
     +(authUser?'<div class="btns">'+(fotoPropria()?botoesFoto(membro.nome):'')+'<button class="btn" id="sair">Sair</button></div>':'')+'</div>'
     +cardTelegram()
     +(isAdmin?'<h2>Administração</h2><div class="card list">'
-      +'<a class="row" href="#membros">'+icoBox('users')+'<div><div class="t">Membros e acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
+      +'<a class="row" href="#gestao">'+icoBox('users')+'<div><div class="t">Gestão de acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
       +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
       +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill">›</span></a></div>':'')
     +(membro&&membro.nome?'':'<h2>Quem sou eu na escala?</h2><p class="sub">Escolha seu nome para o app destacar seus cultos e funções'+(membro&&membro.nome?' (padrão: '+esc(membro.nome)+')':'')+'.</p>'
@@ -761,23 +754,52 @@ function viewConta(){
     +'<div class="btns"><button class="btn" data-eu="">'+(eu?'Não estou na escala':'Só quero consultar')+'</button></div>')
     +'<h2>Sobre o app</h2><p class="sub" style="margin-top:-6px">Versão '+APP_VERSION+'</p><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
 }
-function viewMembros(){
-  const nomes = pessoas();
-  const linha = m => '<div class="lsong"><div style="display:flex;gap:12px;align-items:center">'+(m.nome?'<button class="fotobtn" data-foto="'+esc(m.nome)+'" title="Trocar foto de '+esc(m.nome)+'">'+av(m.nome)+'<span class="cam">📷</span></button>':av(m.id))+'<div><button class="lnk" data-editarm="'+esc(m.id)+'" style="border:0;background:none;padding:0;cursor:pointer;font:inherit;font-weight:600;text-align:left">'+esc(m.nome||'(sem nome)')+' ✎</button><div class="mini">'+esc(m.id)+(tgLig.includes(m.id)?' · Telegram ✓':'')+((m.apelidos||[]).length?' · também: '+esc(m.apelidos.join(', ')):'')+'</div></div></div>'
-    +'<div style="display:flex;gap:6px;align-items:center"><select data-papel="'+esc(m.id)+'" aria-label="Perfil de '+esc(m.nome||m.id)+'" style="min-height:40px;width:auto">'+Object.keys(PAPEIS).map(p=>'<option value="'+p+'"'+(m.papel===p?' selected':'')+'>'+PAPEIS[p]+'</option>').join('')+'</select>'
-    +(authUser&&m.id===authUser.email.toLowerCase()?'':'<button class="ico" data-rmembro="'+esc(m.id)+'" aria-label="Remover">'+(delArm==='m:'+m.id?'?':'✕')+'</button>')+'</div></div>';
-  return '<a class="back" href="#conta">← Minha conta</a><h1>Membros e acessos</h1><p class="sub">Cada pessoa entra com a conta Google. O e-mail cadastrado aqui define o que ela pode fazer.</p>'
+/* ---------- Gestão de acessos (escalador): funções no ministério + perfil no app ---------- */
+let gsQ = '';
+const DESC_PAPEL = {escalador:'Monta a escala e mexe em tudo', integrante:'Confirma presença; publica o repertório quando é líder de adoração', consulta:'Só consulta'};
+function viewGestao(){
+  const todos = equipe(), q = norm(gsQ);
+  const lista = todos.filter(e => !q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q)) || (e.cad && e.cad.id.includes(q)));
+  const semNome = membros.filter(m => !m.nome);
+  const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.decl.length?esc(e.decl.join(' · ')):e.funcs.length?esc(e.funcs.join(' · '))+' <span class="mini">(pela escala)</span>':'sem função definida')+'</div></div>'
+    +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
+  return '<h1>Gestão de acessos</h1><p class="sub">Toque na pessoa para definir as funções dela no ministério e o perfil no app.</p>'
     +(pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
-    +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
+    +'<h2>Pessoas ('+todos.length+') · '+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2>'
+    +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
+    +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
+    +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><p class="muted" style="margin-top:0">Para quem ainda não aparece na escala. Quem já aparece: toque no nome na lista acima.</p><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
     +'<div><label for="mb-nome" style="margin-top:0">Nome como aparece na escala</label><input id="mb-nome" list="pesl2" placeholder="Ex.: Maria Souza"></div></div>'
     +'<label for="mb-apelidos">Outros nomes na escala (opcional)</label><input id="mb-apelidos" placeholder="Ex.: Mari, Maria S. — separe por vírgula">'
-    +'<label>Perfil</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
-    +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+nomes.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
-    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem está na lista abaixo vê o app.</p></div>'
-    +'<h2>Membros ('+membros.length+')'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2><div class="card list">'+(membros.length?[...membros].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id,'pt-BR')).map(linha).join(''):'<p class="muted" style="padding:16px;margin:0">Ninguém cadastrado ainda.</p>')+'</div>'
-    +semCadastro();
+    +'<label>Perfil no app</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
+    +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
+    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>';
 }
-
+function viewGestaoPessoa(k){
+  const e = equipe().find(x=>x.k===k);
+  if(!e) return '<a class="back" href="#gestao">← Gestão de acessos</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
+  const m = e.cad, sou = !!(m && authUser && m.id === authUser.email.toLowerCase());
+  const marcadas = e.decl.length ? e.decl : e.funcs;
+  const chk = (name, val, on, txt, tipo) => '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="'+(tipo||'checkbox')+'" name="'+name+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
+  const papelAtual = m ? m.papel : 'integrante';
+  return '<a class="back" href="#gestao">← Gestão de acessos</a>'
+    +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
+    +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">O que a pessoa faz no louvor. Aparece na aba Membros.</p>'
+    +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
+    +(!e.decl.length && e.funcs.length?'<p class="sem">Marcadas pela escala. Ajuste e salve.</p>':'')+'</div>'
+    +'<h2>Perfil no app</h2><div class="card">'
+    +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
+       :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
+    +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+(sou&&p!=='escalador'?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
+    +(sou?'<p class="sem">Você não pode tirar o seu próprio perfil de escalador.</p>':'')
+    +'<label for="g-apelidos">Outros nomes na escala (opcional)</label><input id="g-apelidos" value="'+esc(m?(m.apelidos||[]).join(', '):'')+'" placeholder="Separe por vírgula"></div>'
+    +'<div class="btns"><button class="btn pri" data-gsalvar="'+esc(e.k)+'">Salvar</button>'
+    +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
+    +'<h2>Mesma pessoa com outro nome</h2>'+blocoJuntar(e);
+}
+async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
 const LIBS = {xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', pdf:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', pdfWorker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js', zip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'};
 const carregados = {};
@@ -1004,8 +1026,9 @@ function botaoTopo(){
 function render(){ renderTela(); botaoTopo(); }
 function renderTela(){
   const r = route();
-  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
+  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
+  const tg = $('#tabs a[data-t=gestao]'); if(tg) tg.hidden = !isAdmin;
   document.body.classList.toggle('semabas', fase !== 'app');
   const eb = $('#eubtn'); if(eu){ eb.innerHTML = av(eu,'sm'); eb.classList.add('ic'); eb.setAttribute('aria-label','Você: '+eu); } else { eb.innerHTML = ICO.users; eb.classList.add('ic'); eb.setAttribute('aria-label','Minha conta'); }
   $('#igreja').textContent = (config && config.igreja) || 'Ministério de Música';
@@ -1016,8 +1039,9 @@ function renderTela(){
   if(loaded && !isAdmin && acervoEstado === 'nao' && (r==='musicas' || r.startsWith('musica-') || r.startsWith('rep-') || r.startsWith('ver-'))) carregarAcervo();
   if(!loaded){ app.innerHTML = '<p class="muted">'+(slow?'Os dados ainda não chegaram. Verifique a conexão; a página continua tentando.':'Carregando…')+'</p>'; return; }
   let h;
-  if((r === 'membros' || r.startsWith('importar-') || r === 'sistema') && !isAdmin){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Área de quem monta a escala.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
-  if(r === 'membros'){ app.innerHTML = viewMembros(); return; }
+  if((r === 'membros' || r === 'gestao' || r.startsWith('gestao-') || r.startsWith('importar-') || r === 'sistema') && !isAdmin){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Área de quem monta a escala.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
+  if(r === 'membros' || r === 'gestao'){ app.innerHTML = viewGestao(); return; }
+  if(r.startsWith('gestao-')){ app.innerHTML = viewGestaoPessoa(r.slice(7)); return; }
   if(r.startsWith('importar-')){ app.innerHTML = viewImportar(imp.aba); return; }
   if(r.startsWith('musica-')){
     app.innerHTML = !isAdmin ? '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Só quem administra o acervo pode alterá-lo.</p></div>' : mdraft ? viewMusicaEdit() : '<div class="card empty"><p class="muted">Música não encontrada.</p></div>'; return;
@@ -1082,6 +1106,23 @@ app.addEventListener('click', async e=>{
     for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
+  if(b.dataset.gsalvar && isAdmin){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
+    const funcs = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
+    const papelN = (app.querySelector('input[name=g-papel]:checked')||{}).value || 'integrante';
+    const apelidos = ($('#g-apelidos').value||'').split(',').map(x=>x.trim()).filter(x=>x && norm(x)!==norm(e.nome));
+    const m = e.cad, emailN = m ? m.id : (($('#g-email')||{}).value||'').trim().toLowerCase();
+    if(!m && emailN && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailN)){ toast('E-mail inválido'); return; }
+    if(!m && emailN && membros.some(x=>x.id===emailN)){ toast('Esse e-mail já tem cadastro com outro nome'); return; }
+    if(m && authUser && m.id===authUser.email.toLowerCase() && papelN!=='escalador'){ toast('Você não pode tirar seu próprio perfil de escalador'); return; }
+    const lote = [];
+    if(m){ const {id, ...x} = m; lote.push({path:'membros/'+id, data:{...x, papel:papelN, apelidos}}); }
+    else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
+    b.disabled = true;
+    const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; if(funcs.length) funcoes[e.k] = funcs; else delete funcoes[e.k];
+    const ok = await guarded(async()=>{ await salvarNomesCfg({funcoes}); if(lote.length) await gravarLote(lote); });
+    b.disabled = false;
+    if(ok) toast(!m && emailN ? 'Acesso liberado para '+e.nome : !m ? 'Funções salvas (sem acesso ao app)' : 'Salvo');
+    return; }
   if(b.dataset.separar && isAdmin){ const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})}; delete mesmos[slug(b.dataset.separar)];
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Separado'); return; }
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
@@ -1181,6 +1222,7 @@ app.addEventListener('input', e=>{
   if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); botaoTopo(); return; }
   if(t.id === 'rq'){ $('#rbox').innerHTML = repAcRows(t.value); return; }
   if(mdraft && t.dataset.m){ mdraft[t.dataset.m] = t.value; return; }
+  if(t.id === 'gsq'){ gsQ = t.value; const pos = t.selectionStart; render(); const n = $('#gsq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
   if(t.id === 'eqq'){ eqQ = t.value; const pos = t.selectionStart; render(); const n = $('#eqq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
   if(t.id === 'ldq'){ ldQ = t.value; const pos = t.selectionStart; render(); const n = $('#ldq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
   if(t.id === 'q'){ libQ = t.value; $('#libbox').innerHTML = libRows(); return; }
