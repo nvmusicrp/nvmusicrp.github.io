@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.7.0 — 02/12/2026
+- Músicas: "+ Adicionar música" e "Importar planilha" sobem para o alto da tela (escalador).
+- Botão "↑ Voltar ao início" no fim de qualquer tela comprida (mais de ~2 telas de altura):
+  Músicas, Membros, Histórico, Líderes, página do líder, Membros e acessos etc. (`botaoTopo()` em app.js).
+
 ## App 2.6.1 — 02/12/2026
 - Membros: a lista não mostra mais a data da próxima escala (a lista é das pessoas, não dos cultos).
 - Escala do mês: saiu o quadro "Quantas vezes cada um foi escalado". A contagem agora fica na página

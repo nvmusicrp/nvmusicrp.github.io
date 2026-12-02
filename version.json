@@ -1,7 +1,7 @@
 {
-  "versao": "2.6.1",
+  "versao": "2.7.0",
   "data": "2026-12-02",
   "notas": [
-    "Membros mais limpo; contagem de escalas na página de cada pessoa"
+    "Adicionar música no alto; Voltar ao início nas telas compridas"
   ]
 }

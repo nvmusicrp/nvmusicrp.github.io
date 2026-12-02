@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.7.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.7.0', data:'2026-12-02', itens:['Músicas: botão "Adicionar música" no alto da tela','Botão "Voltar ao início" no fim das telas compridas']},
   {versao:'2.6.1', data:'2026-12-02', itens:['Membros: a lista mostra só as pessoas; as datas ficam na página de cada uma','"Quantas vezes cada um foi escalado" saiu da Escala e virou "Vezes escalado por mês" na página da pessoa']},
   {versao:'2.6.0', data:'2026-12-02', itens:['Nova aba Membros: todos que servem no ministério, com foto, funções e próxima escala','Toque numa pessoa para ver as próximas escalas, os últimos cultos e as funções']},
   {versao:'2.5.0', data:'2026-12-01', itens:['App mais leve: o histórico e o acervo carregam só quando você abre essas telas','Funciona sem internet com os últimos dados baixados','Apelidos: o escalador cadastra outros nomes da pessoa na escala','Minha conta reorganizada','Toda segunda, o escalador recebe no Telegram um backup completo (ou peça com /backup)']},
@@ -589,10 +590,10 @@ function viewAcervo(){
   const NOMES = Object.fromEntries(ACF);
   return '<h1>Músicas</h1><p class="sub">Acervo da igreja: '+(acervoEstado==='carregando'&&!acervo.length?'carregando…':acervo.length+' músicas para consultar e usar na montagem dos repertórios.')
     +(!isAdmin&&mode==='firebase'?' <button class="lnk" id="acatualizar" style="border:0;background:none;padding:0;cursor:pointer">Atualizar lista</button>':'')+'</p>'
+    +(isAdmin?'<div class="btns" style="margin:0 0 14px"><a class="btn pri" href="#musica-nova">+ Adicionar música</a><a class="btn" href="#importar-musicas">Importar planilha</a></div>':'')
     +'<input id="acq" type="search" placeholder="Buscar por música, artista ou categoria" value="'+esc(acQ)+'" aria-label="Buscar no acervo">'
     +chipRow('Classe','accat',acCat,cats)+chipRow('Andamento','acand',acAnd,ands)+chipRow('Ministrada por','aclid',acLid,lids)
-    +'<div class="card list" id="acbox" style="margin-top:12px">'+acRows()+'</div>'
-    +(isAdmin?'<div class="btns"><a class="btn pri" href="#musica-nova">+ Adicionar música</a><a class="btn" href="#importar-musicas">Importar planilha</a></div>':'');
+    +'<div class="card list" id="acbox" style="margin-top:12px">'+acRows()+'</div>';
 }
 function viewMusicaEdit(){
   const m = mdraft;
@@ -972,7 +973,16 @@ function mostrarBanner(){
 
 /* ---------- Rotas ---------- */
 const route = () => (location.hash||'').slice(1) || 'agenda';
-function render(){
+// Botão "Voltar ao início" no fim das telas compridas (qualquer aba)
+function botaoTopo(){
+  const velho = $('#topo'); if(velho) velho.parentNode.remove();
+  if(fase !== 'app' || document.documentElement.scrollHeight < innerHeight * 1.8) return;
+  const d = document.createElement('div'); d.className = 'btns'; d.style.justifyContent = 'center';
+  d.innerHTML = '<button class="btn" id="topo" type="button">↑ Voltar ao início</button>';
+  const nota = app.querySelector(':scope > .note'); nota ? app.insertBefore(d, nota) : app.appendChild(d);
+}
+function render(){ renderTela(); botaoTopo(); }
+function renderTela(){
   const r = route();
   const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
@@ -1084,6 +1094,7 @@ app.addEventListener('click', async e=>{
     if(ok) toast(ok+' cultos criados'); render(); return;
   }
   if(b.id === 'entrar'){ entrarGoogle(); return; }
+  if(b.id === 'topo'){ window.scrollTo({top:0, behavior:'smooth'}); return; }
   if(b.id === 'sair'){ if(window.firebase) firebase.auth().signOut(); return; }
   if(b.dataset.foto){ fotoAlvo = b.dataset.foto; let i = document.getElementById('fotoinput');
     if(!i){ i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'fotoinput'; i.hidden = true; document.body.appendChild(i);
@@ -1139,7 +1150,7 @@ app.addEventListener('click', async e=>{
 app.addEventListener('input', e=>{
   const t = e.target;
   if(t.id === 'notiftxt'){ notifTxt[t.dataset.ntk] = t.value; return; }
-  if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); return; }
+  if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); botaoTopo(); return; }
   if(t.id === 'rq'){ $('#rbox').innerHTML = repAcRows(t.value); return; }
   if(mdraft && t.dataset.m){ mdraft[t.dataset.m] = t.value; return; }
   if(t.id === 'eqq'){ eqQ = t.value; const pos = t.selectionStart; render(); const n = $('#eqq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
