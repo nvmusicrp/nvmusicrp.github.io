@@ -148,7 +148,7 @@ export async function enviarBackup(ctx, dest, so) {
   for (const d of lista) {
     if (vistos.has(d.chatId)) continue; vistos.add(d.chatId);
     const r = await ctx.tg.arquivo(d.chatId, 'backup-escala-' + data + '.json', json,
-      '💾 <b>Backup do app</b> · ' + N.h(N.dataCurta(data)) + '\nGuarde este arquivo. Para restaurar: app → Minha conta → Importar dados → Backup.');
+      '💾 <b>Backup do app</b> · ' + N.h(N.dataCurta(data)) + '\nGuarde este arquivo. Para restaurar: app → Gestão → Importar dados → Backup.');
     if (r && r.ok) n++;
   }
   return n;

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.9.1 — 02/12/2026
+- O bloco "Administração" saiu de Minha conta: "Importar dados" e "Versão e manutenção" ficam no alto
+  da aba Gestão (que passa a se chamar só "Gestão"). As telas de importação e manutenção voltam para Gestão.
+
 ## App 2.9.0 — 02/12/2026
 - Aba **Gestão** (#gestao, só escalador), no lugar de "Membros e acessos" (#membros abre a mesma tela).
   Lista todas as pessoas (escala + cadastros) com funções e perfil; pedidos de acesso; adicionar pessoa;

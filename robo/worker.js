@@ -1097,7 +1097,7 @@ async function enviarBackup(ctx, dest, so) {
       d.chatId,
       "backup-escala-" + data + ".json",
       json,
-      "\u{1F4BE} <b>Backup do app</b> \xB7 " + h(dataCurta(data)) + "\nGuarde este arquivo. Para restaurar: app \u2192 Minha conta \u2192 Importar dados \u2192 Backup."
+      "\u{1F4BE} <b>Backup do app</b> \xB7 " + h(dataCurta(data)) + "\nGuarde este arquivo. Para restaurar: app \u2192 Gest\xE3o \u2192 Importar dados \u2192 Backup."
     );
     if (r && r.ok) n++;
   }

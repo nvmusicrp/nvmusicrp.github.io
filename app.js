@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.9.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.9.1', data:'2026-12-02', itens:['Importar dados e Versão e manutenção foram para a aba Gestão']},
   {versao:'2.9.0', data:'2026-12-02', itens:['Nova aba Gestão (só escalador): funções de cada pessoa no ministério e perfil no app, em um lugar só','Dá para definir as funções de quem ainda não tem e-mail','Liberar acesso direto pela pessoa da escala, só informando o e-mail']},
   {versao:'2.8.0', data:'2026-12-02', itens:['Membros: o escalador junta dois nomes da escala que são a mesma pessoa (ex.: "Zé" e "José Silva"), mesmo sem e-mail']},
   {versao:'2.7.1', data:'2026-12-02', itens:['Repertório: só o escalador e o líder de adoração do culto publicam ou editam']},
@@ -745,10 +746,6 @@ function viewConta(){
     +(mode==='local'?'<label>Simular perfil (só na demonstração)</label><div class="chips">'+Object.keys(PAPEIS).map(p=>'<button class="chip'+(papel===p?' on':'')+'" data-simular="'+p+'">'+PAPEIS[p]+'</button>').join('')+'</div>':'')
     +(authUser?'<div class="btns">'+(fotoPropria()?botoesFoto(membro.nome):'')+'<button class="btn" id="sair">Sair</button></div>':'')+'</div>'
     +cardTelegram()
-    +(isAdmin?'<h2>Administração</h2><div class="card list">'
-      +'<a class="row" href="#gestao">'+icoBox('users')+'<div><div class="t">Gestão de acessos</div><div class="d">'+membros.length+' pessoas'+(pedidos.length?' · '+pedidos.length+' pedido(s) aguardando':'')+'</div></div><span class="pill'+(pedidos.length?' pend':'')+'">'+(pedidos.length?'Novo':'›')+'</span></a>'
-      +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
-      +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill">›</span></a></div>':'')
     +(membro&&membro.nome?'':'<h2>Quem sou eu na escala?</h2><p class="sub">Escolha seu nome para o app destacar seus cultos e funções'+(membro&&membro.nome?' (padrão: '+esc(membro.nome)+')':'')+'.</p>'
     +'<input id="euq" type="search" placeholder="Buscar seu nome" aria-label="Buscar seu nome"><div class="pick" id="pick">'+ps.map(n=>'<button data-eu="'+esc(n)+'"'+(isMe(n)?' style="border:2px solid var(--acc)"':'')+'>'+esc(n)+'</button>').join('')+'</div>'
     +'<div class="btns"><button class="btn" data-eu="">'+(eu?'Não estou na escala':'Só quero consultar')+'</button></div>')
@@ -764,9 +761,12 @@ function viewGestao(){
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
     +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.decl.length?esc(e.decl.join(' · ')):e.funcs.length?esc(e.funcs.join(' · '))+' <span class="mini">(pela escala)</span>':'sem função definida')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
-  return '<h1>Gestão de acessos</h1><p class="sub">Toque na pessoa para definir as funções dela no ministério e o perfil no app.</p>'
+  return '<h1>Gestão</h1><p class="sub">Pessoas, acessos, importação e manutenção do app.</p>'
+    +'<div class="card list">'
+      +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
+      +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a></div>'
     +(pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
-    +'<h2>Pessoas ('+todos.length+') · '+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2>'
+    +'<h2>Pessoas e acessos ('+todos.length+') · '+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2>'
     +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
     +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
@@ -779,12 +779,12 @@ function viewGestao(){
 }
 function viewGestaoPessoa(k){
   const e = equipe().find(x=>x.k===k);
-  if(!e) return '<a class="back" href="#gestao">← Gestão de acessos</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
+  if(!e) return '<a class="back" href="#gestao">← Gestão</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
   const m = e.cad, sou = !!(m && authUser && m.id === authUser.email.toLowerCase());
   const marcadas = e.decl.length ? e.decl : e.funcs;
   const chk = (name, val, on, txt, tipo) => '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="'+(tipo||'checkbox')+'" name="'+name+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
   const papelAtual = m ? m.papel : 'integrante';
-  return '<a class="back" href="#gestao">← Gestão de acessos</a>'
+  return '<a class="back" href="#gestao">← Gestão</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
     +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">O que a pessoa faz no louvor. Aparece na aba Membros.</p>'
     +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
@@ -854,7 +854,7 @@ function prepararReps(lista){
 }
 function viewImportar(aba){
   const d = imp.dados;
-  const cab = '<a class="back" href="#conta">← Minha conta</a><h1>Importar dados</h1><p class="sub">Envie o arquivo como vocês já fazem hoje; o app mostra uma prévia antes de gravar.</p>'
+  const cab = '<a class="back" href="#gestao">← Gestão</a><h1>Importar dados</h1><p class="sub">Envie o arquivo como vocês já fazem hoje; o app mostra uma prévia antes de gravar.</p>'
     +'<div class="chips" style="margin:0 0 16px">'+ABAS_IMP.map(([k,l])=>'<a class="chip'+(aba===k?' on':'')+'" href="#importar-'+k+'" style="text-decoration:none;display:inline-flex;align-items:center">'+l+'</a>').join('')+'</div>';
   const arquivo = (aceita, dica) => '<label class="btn pri" style="cursor:pointer"><input type="file" id="impfile" accept="'+aceita+'" hidden>Escolher arquivo</label><span class="muted" style="font-size:14px;align-self:center">'+esc(imp.arquivo||dica)+'</span>';
   const erro = imp.erro ? '<p class="warnbox">'+esc(imp.erro)+'</p>' : '';
@@ -994,7 +994,7 @@ async function migrar(btn){
 }
 function viewSistema(){
   const s = (meta && meta.schema) || 0;
-  return '<a class="back" href="#conta">← Minha conta</a><h1>Versão e manutenção</h1>'
+  return '<a class="back" href="#gestao">← Gestão</a><h1>Versão e manutenção</h1>'
     +'<div class="card"><table><tbody><tr><td>Versão do app</td><td class="n">'+esc(APP_VERSION)+'</td></tr><tr><td>Estrutura dos dados</td><td class="n">'+s+' de '+SCHEMA_VERSION+'</td></tr><tr><td>Banco</td><td class="n">'+(mode==='firebase'?'Firebase':'Demonstração (neste aparelho)')+'</td></tr>'
     +'<tr><td>Registros</td><td class="n">'+cultos.length+' cultos · '+Object.keys(reps).length+' repertórios · '+acervo.length+' músicas</td></tr></tbody></table>'
     +(s < SCHEMA_VERSION && isAdmin?'<p class="warnbox">Esta versão do app traz ajustes na estrutura dos dados.</p><div class="btns"><button class="btn pri" id="migrar">Atualizar dados agora</button></div>':'')
@@ -1026,7 +1026,7 @@ function botaoTopo(){
 function render(){ renderTela(); botaoTopo(); }
 function renderTela(){
   const r = route();
-  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
+  const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
   const tg = $('#tabs a[data-t=gestao]'); if(tg) tg.hidden = !isAdmin;
   document.body.classList.toggle('semabas', fase !== 'app');
