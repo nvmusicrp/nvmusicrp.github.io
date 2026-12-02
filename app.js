@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.7.1';
+const APP_VERSION = '2.8.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.8.0', data:'2026-12-02', itens:['Membros: o escalador junta dois nomes da escala que são a mesma pessoa (ex.: "Zé" e "José Silva"), mesmo sem e-mail']},
   {versao:'2.7.1', data:'2026-12-02', itens:['Repertório: só o escalador e o líder de adoração do culto publicam ou editam']},
   {versao:'2.7.0', data:'2026-12-02', itens:['Músicas: botão "Adicionar música" no alto da tela','Botão "Voltar ao início" no fim das telas compridas']},
   {versao:'2.6.1', data:'2026-12-02', itens:['Membros: a lista mostra só as pessoas; as datas ficam na página de cada uma','"Quantas vezes cada um foi escalado" saiu da Escala e virou "Vezes escalado por mês" na página da pessoa']},
@@ -99,7 +100,7 @@ let papel = '', authUser = null, membro = null, fase = 'carregando';   // fase: 
 let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null;
 let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '', notifTxt = {}, notifEnviando = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
-let cultos = [], reps = {}, confs = [], config = null, acervo = [];
+let cultos = [], reps = {}, confs = [], config = null, acervo = [], nomesCfg = null;   // nomesCfg = config/nomes: nomes da escala que são a mesma pessoa
 let fotos = {}, fotoAlvo = '';
 // Leituras do banco (plano grátis = 50 mil/dia): ao vivo só o período recente; histórico e acervo
 // vêm do cache do aparelho e vão ao servidor no máximo 1 vez por semana.
@@ -493,6 +494,9 @@ function equipe(){
   const alias = {}, nomeCad = {};
   const cad = membro && membro.nome && !membros.some(m=>m.nome===membro.nome) ? membros.concat([membro]) : membros;   // integrante lê só o próprio cadastro
   for(const m of cad){ if(!m.nome) continue; const k = slug(m.nome); nomeCad[k] = m.nome; for(const a of (m.apelidos||[])) if(slug(a)) alias[slug(a)] = k; }
+  // nomes juntados pelo escalador (servem também para quem ainda não tem cadastro)
+  for(const [k0, principal] of Object.entries((nomesCfg && nomesCfg.mesmos) || {})){ const kp = slug(principal); if(!kp || k0 === kp) continue;
+    const alvo = alias[kp] || kp; if(!nomeCad[alvo]) nomeCad[alvo] = principal; if(!alias[k0]) alias[k0] = alvo; }
   const mapa = new Map();
   const pessoa = n => { const k0 = slug(n); const k = alias[k0] || k0; if(!k) return null;
     if(!mapa.has(k)) mapa.set(k, {k, nome:nomeCad[k]||n, nomes:new Set(), func:{}, cultos:new Map()});
@@ -526,6 +530,18 @@ function viewEquipe(){
     +FUNC_EQ.filter(cont).map(f=>'<button class="chip'+(eqF===f?' on':'')+'" data-eqf="'+esc(f)+'">'+esc(f==='Líder de adoração'?'Líderes':f)+' · '+cont(f)+'</button>').join('')+'</div>'
     +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">'+(todos.length?'Ninguém encontrado.':'Ninguém na escala ainda.')+'</p></div>');
 }
+// Escalador: dizer que dois nomes da escala são a mesma pessoa (grava em config/nomes; não altera a escala)
+function blocoJuntar(e){
+  const mesmos = (nomesCfg && nomesCfg.mesmos) || {};
+  const juntados = e.nomes.filter(n => n !== e.nome && mesmos[slug(n)]);
+  const outros = equipe().filter(x => x.k !== e.k);
+  return '<details class="card" style="margin:0 0 14px"'+(juntados.length?' open':'')+'><summary style="cursor:pointer;font-weight:600">Mesma pessoa com outro nome na escala?</summary>'
+    +'<p class="muted" style="margin:10px 0">Ex.: "Zé" e "José Silva". Junta os dois aqui, sem mudar a escala. Não precisa de e-mail.</p>'
+    +(juntados.length?'<div class="chips" style="margin:0 0 10px">'+juntados.map(n=>'<button class="chip" data-separar="'+esc(n)+'" title="Separar">'+esc(n)+' ✕</button>').join('')+'</div>':'')
+    +(outros.length?'<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="juntar-sel" style="flex:1;min-width:0"><option value="">Escolha o outro nome…</option>'+outros.map(x=>'<option value="'+esc(x.k)+'">'+esc(x.nome)+'</option>').join('')+'</select><button class="btn pri" data-juntar="'+esc(e.k)+'">Juntar</button></div>':'')
+    +'</details>';
+}
+async function salvarMesmos(mesmos){ await db.doc('config/nomes').set({mesmos, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
 function viewPessoa(k){
   const e = equipe().find(x=>x.k===k);
   if(!e) return '<a class="back" href="#equipe">← Membros</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
@@ -538,6 +554,7 @@ function viewPessoa(k){
   return '<a class="back" href="#equipe">← Membros</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
     +'<p class="sub">'+(e.funcs.length?esc(e.funcs.join(' · ')):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
+    +(isAdmin?blocoJuntar(e):'')
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
     +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+' · '+e.func[f]+'×</span>').join('')+'</div>':'')
@@ -1059,6 +1076,14 @@ app.addEventListener('click', async e=>{
   if(b.dataset.meus){ soMeus = b.dataset.meus === '1'; render(); return; }
   if(b.dataset.ldano){ ldAno = b.dataset.ldano; render(); return; }
   if(b.dataset.eqf){ eqF = b.dataset.eqf; render(); return; }
+  if(b.dataset.juntar && isAdmin){ const todos = equipe(), e = todos.find(x=>x.k===b.dataset.juntar), o = todos.find(x=>x.k===($('#juntar-sel')||{}).value);
+    if(!e || !o){ toast('Escolha o outro nome'); return; }
+    const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})};
+    for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
+    for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
+    if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
+  if(b.dataset.separar && isAdmin){ const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})}; delete mesmos[slug(b.dataset.separar)];
+    if(await guarded(()=>salvarMesmos(mesmos))) toast('Separado'); return; }
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
@@ -1253,6 +1278,7 @@ function assinar(){
   if(isAdmin) on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; re(); }, 'acervo');   // quem edita o acervo vê ao vivo
 
   on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
+  on(db.doc('config/nomes'), s=>{ nomesCfg = s.exists ? s.data() : null; re(); }, 'config/nomes');
   on(db.doc('meta/app'), s=>{
     if(!s.exists && isAdmin){ meta = {schema:SCHEMA_VERSION}; db.doc('meta/app').set({schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}).catch(()=>{}); }
     else meta = s.exists ? s.data() : {schema:SCHEMA_VERSION};

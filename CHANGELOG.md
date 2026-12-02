@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.8.0 — 02/12/2026
+- Membros > página da pessoa (só escalador): "Mesma pessoa com outro nome na escala?" junta dois
+  nomes (ex.: "Zé" e "José Silva") sem e-mail e sem alterar a escala. Grava em `config/nomes`
+  (`{mesmos:{slug-do-nome: 'Nome principal'}}`). "✕" separa de novo. As regras atuais já cobrem `config`.
+
 ## App 2.7.1 — 02/12/2026
 - Repertório: o botão "Publicar/Editar repertório" aparece só para o escalador e para o líder de
   adoração daquele culto (pelo nome do cadastro ou apelido).
