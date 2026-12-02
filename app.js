@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.6.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.6.1', data:'2026-12-02', itens:['Membros: a lista mostra só as pessoas; as datas ficam na página de cada uma','"Quantas vezes cada um foi escalado" saiu da Escala e virou "Vezes escalado por mês" na página da pessoa']},
   {versao:'2.6.0', data:'2026-12-02', itens:['Nova aba Membros: todos que servem no ministério, com foto, funções e próxima escala','Toque numa pessoa para ver as próximas escalas, os últimos cultos e as funções']},
   {versao:'2.5.0', data:'2026-12-01', itens:['App mais leve: o histórico e o acervo carregam só quando você abre essas telas','Funciona sem internet com os últimos dados baixados','Apelidos: o escalador cadastra outros nomes da pessoa na escala','Minha conta reorganizada','Toda segunda, o escalador recebe no Telegram um backup completo (ou peça com /backup)']},
   {versao:'2.4.0', data:'2026-12-01', itens:['"Não posso" tira o nome da escala: a função fica vaga, com o aviso de quem não pode','"Mudei de ideia" devolve a pessoa à função, se ela ainda estiver vaga']},
@@ -420,9 +421,6 @@ function viewEscalaEdit(){
 }
 function viewMes(){
   const doMes = sorted().filter(c=>(c.data||'').startsWith(mesSel));
-  const cont = {};
-  for(const c of doMes) for(const n of pessoasDe(c)){ const k = norm(n); cont[k] = cont[k] || {n, q:0}; cont[k].q++; }
-  const rank = Object.values(cont).sort((a,b)=>b.q-a.q || a.n.localeCompare(b.n,'pt-BR'));
   const fill = c => POS.filter(p=>!isVago((c.escala||{})[p])).length + (c.lider?1:0);
   return '<h1>Escala do mês</h1><p class="sub">'+(isAdmin?'Monte aqui a escala; cada culto aparece na agenda de todos na hora.':'Consulte quem está escalado em cada culto.')+'</p>'
     +'<div class="card"><label for="ms" style="margin-top:0">Mês</label><input id="ms" type="month" value="'+esc(mesSel)+'">'
@@ -430,8 +428,7 @@ function viewMes(){
     +'<h2>'+esc(mesNome(mesSel))+' · '+doMes.length+' cultos</h2>'
     +(doMes.length?'<div class="card list">'+doMes.map(c=>'<a class="row" href="#'+(isAdmin?'escala-':'ver-')+esc(c.id)+'">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(c.lider?'Líder: '+c.lider:'Líder a definir')+'</div></div><span class="pill'+(fill(c)<4?' pend':'')+'">'+fill(c)+' nomes</span></a>').join('')+'</div>'
       +'<div class="btns"><button class="btn" id="copymes">Copiar escala do mês (texto)</button></div>'
-      :'<div class="card empty"><p class="muted">Nenhum culto neste mês ainda.</p></div>')
-    +(rank.length?'<h2>Quantas vezes cada um foi escalado</h2><div class="card" style="padding:6px 14px"><table><tbody>'+rank.map(r=>'<tr><td'+(isMe(r.n)?' style="background:var(--me)"':'')+'>'+esc(r.n)+'</td><td class="n">'+r.q+'</td></tr>').join('')+'</tbody></table></div>':'');
+      :'<div class="card empty"><p class="muted">Nenhum culto neste mês ainda.</p></div>');
 }
 function libRows(){
   const q = norm(libQ), l = library(anoSel).filter(s=>!q || norm(s.nome).includes(q)).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
@@ -516,11 +513,10 @@ function viewEquipe(){
   if(eqF !== 'todos' && !cont(eqF)) eqF = 'todos';
   const q = norm(eqQ);
   const lista = todos.filter(e => (eqF==='todos' || e.func[eqF]) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
-  const row = e => { const px = e.prox[0];
-    return '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
+  const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
       +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(e.funcs.join(' · ')):'ainda não escalado')+'</div></div>'
-      +(px?'<span class="pill" title="Próxima escala">'+esc(fmtShort(px.c.data))+'</span>':'<span></span>')+'</a>'; };
-  return '<h1>Membros</h1><p class="sub">Todos que servem no ministério, com as funções de cada um.</p>'
+      +'<span class="muted" aria-hidden="true">›</span></a>';
+  return '<h1>Membros</h1><p class="sub">Todos que servem no ministério. Toque na pessoa para ver as escalas dela.</p>'
     +'<input id="eqq" type="search" placeholder="Buscar pessoa" value="'+esc(eqQ)+'" aria-label="Buscar pessoa">'
     +'<div class="chips" style="margin:12px 0 16px"><button class="chip'+(eqF==='todos'?' on':'')+'" data-eqf="todos">Todos · '+todos.length+'</button>'
     +FUNC_EQ.filter(cont).map(f=>'<button class="chip'+(eqF===f?' on':'')+'" data-eqf="'+esc(f)+'">'+esc(f==='Líder de adoração'?'Líderes':f)+' · '+cont(f)+'</button>').join('')+'</div>'
@@ -532,10 +528,14 @@ function viewPessoa(k){
   const linha = x => '<a class="row" href="#ver-'+esc(x.c.id)+'">'+dateBox(x.c)+'<div><div class="t">'+esc(titleOf(x.c))+' <span class="muted" style="font-weight:500">· '+esc(fmtShort(x.c.data))+'</span></div><div class="d">'+esc(x.f.join(' · '))+'</div></div><span></span></a>';
   const desde = e.lista.length ? fmtBig(e.lista[0].c.data) : '';
   const ultimos = e.feitos.slice(-10).reverse();
+  const porMes = {}; for(const x of e.lista){ const m = (x.c.data||'').slice(0,7); if(m) porMes[m] = (porMes[m]||0) + 1; }
+  const meses = Object.keys(porMes).sort().reverse(), maxMes = Math.max(1, ...Object.values(porMes));
+  const mesAtual = today().slice(0,7);
   return '<a class="back" href="#equipe">← Membros</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
     +'<p class="sub">'+(e.funcs.length?esc(e.funcs.join(' · ')):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
+    +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
     +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+' · '+e.func[f]+'×</span>').join('')+'</div>':'')
     +(e.func['Líder de adoração']?'<div class="btns"><a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a></div>':'')
     +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')

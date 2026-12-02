@@ -1,7 +1,7 @@
 {
-  "versao": "2.6.0",
+  "versao": "2.6.1",
   "data": "2026-12-02",
   "notas": [
-    "Nova aba Membros com todos do ministério"
+    "Membros mais limpo; contagem de escalas na página de cada pessoa"
   ]
 }

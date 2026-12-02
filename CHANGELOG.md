@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.6.1 — 02/12/2026
+- Membros: a lista não mostra mais a data da próxima escala (a lista é das pessoas, não dos cultos).
+- Escala do mês: saiu o quadro "Quantas vezes cada um foi escalado". A contagem agora fica na página
+  de cada pessoa, em "Vezes escalado por mês" (conta cultos, não funções).
+
 ## App 2.6.0 — 02/12/2026
 - Aba **Membros** (#equipe), para todos os perfis: lista todo mundo que aparece na escala (e os
   cadastrados, para o escalador), com foto, funções e a data da próxima escala. Busca por nome e
