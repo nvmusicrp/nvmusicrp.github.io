@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## App 2.6.0 — 02/12/2026
+- Aba **Membros** (#equipe), para todos os perfis: lista todo mundo que aparece na escala (e os
+  cadastrados, para o escalador), com foto, funções e a data da próxima escala. Busca por nome e
+  filtros por função (Líderes, Vocal, Teclado, Guitarra, Violão, Baixo, Bateria).
+- Página da pessoa (#pessoa-SLUG): funções com quantas vezes, cultos servidos, próximas escalas,
+  últimos cultos e atalho para o histórico de líder de adoração. Apelidos juntam os nomes.
+- "Membros e acessos" (#membros) continua sendo a área do escalador.
+
 ## App 2.5.0 + Robô 3.7 — 01/12/2026
 - Menos leituras do Firestore: o app escuta só os últimos 60 dias de cultos, repertórios e confirmações.
   O histórico mais antigo é lido uma vez, quando se abre Histórico/Líderes/Mês etc., e fica guardado

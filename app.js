@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.6.0', data:'2026-12-02', itens:['Nova aba Membros: todos que servem no ministério, com foto, funções e próxima escala','Toque numa pessoa para ver as próximas escalas, os últimos cultos e as funções']},
   {versao:'2.5.0', data:'2026-12-01', itens:['App mais leve: o histórico e o acervo carregam só quando você abre essas telas','Funciona sem internet com os últimos dados baixados','Apelidos: o escalador cadastra outros nomes da pessoa na escala','Minha conta reorganizada','Toda segunda, o escalador recebe no Telegram um backup completo (ou peça com /backup)']},
   {versao:'2.4.0', data:'2026-12-01', itens:['"Não posso" tira o nome da escala: a função fica vaga, com o aviso de quem não pode','"Mudei de ideia" devolve a pessoa à função, se ela ainda estiver vaga']},
   {versao:'2.3.2', data:'2026-12-01', itens:['Minha conta: trocar e remover a foto direto no cartão do perfil']},
@@ -144,7 +145,7 @@ async function carregarAcervo(forcar){
 let acQ = '', acCat = '', acAnd = '', acLid = '', mdraft = null, impBusy = false;
 const transp = {};
 let draft = null, edraft = null, cfgDraft = null, delArm = null, libQ = '', soMeus = false;
-let mesSel = today().slice(0,7), anoSel = today().slice(0,4), ldAno = 'tudo', ldQ = '';
+let mesSel = today().slice(0,7), anoSel = today().slice(0,4), ldAno = 'tudo', ldQ = '', eqQ = '', eqF = 'todos';
 const LS = 'escala-louvor-v3', LSEU = 'escala-louvor-eu';
 let eu = ''; try{ eu = localStorage.getItem(LSEU) || ''; }catch(e){}
 let euManual = !!eu;
@@ -483,6 +484,62 @@ function viewLideres(){
   return '<h1>Líderes de adoração</h1><p class="sub">Cada líder consulta aqui os repertórios que já usou e em quais tons.</p>'
     +(meu?'<a class="card" style="display:block;text-decoration:none;margin-bottom:16px;border-color:var(--acc)" href="#lider-'+esc(meu.k)+'"><span class="tag" style="background:var(--acc)">Você</span><div style="font-weight:800;font-size:19px">Meu histórico como líder</div><div class="muted">'+nMusTotal(meu)+(nMusTotal(meu)===1?' música registrada':' músicas registradas')+' · ver tons usados →</div></a>':'')
     +(ls.length?'<div class="card list">'+ls.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Nenhum líder na escala ainda.</p></div>');
+}
+/* ---------- Membros (todos que servem no ministério) ---------- */
+const FUNC_EQ = ['Líder de adoração','Vocal','Teclado','Guitarra','Violão','Baixo','Bateria'];
+function equipe(){
+  // apelidos (só o escalador lê os cadastros): juntam nomes diferentes da mesma pessoa
+  const alias = {}, nomeCad = {};
+  const cad = membro && membro.nome && !membros.some(m=>m.nome===membro.nome) ? membros.concat([membro]) : membros;   // integrante lê só o próprio cadastro
+  for(const m of cad){ if(!m.nome) continue; const k = slug(m.nome); nomeCad[k] = m.nome; for(const a of (m.apelidos||[])) if(slug(a)) alias[slug(a)] = k; }
+  const mapa = new Map();
+  const pessoa = n => { const k0 = slug(n); const k = alias[k0] || k0; if(!k) return null;
+    if(!mapa.has(k)) mapa.set(k, {k, nome:nomeCad[k]||n, nomes:new Set(), func:{}, cultos:new Map()});
+    const e = mapa.get(k); e.nomes.add(n); return e; };
+  const marca = (n, c, f) => { if(isVago(n) || isNenhum(n)) return; const e = pessoa(n); if(!e) return;
+    e.func[f] = (e.func[f]||0) + 1; const x = e.cultos.get(c.id) || {c, f:[]}; if(!x.f.includes(f)) x.f.push(f); e.cultos.set(c.id, x); };
+  for(const c of cultos){
+    if(c.lider) marca(c.lider, c, 'Líder de adoração');
+    for(const p of POS) marca((c.escala||{})[p], c, /^Vocal/.test(p) ? 'Vocal' : p);
+  }
+  for(const m of cad) if(m.nome) pessoa(m.nome);
+  const hoje = today();
+  return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
+    return {...e, nomes:[...e.nomes], lista:cs, prox:cs.filter(x=>(x.c.data||'')>=hoje), feitos:cs.filter(x=>(x.c.data||'')<hoje),
+      funcs:Object.entries(e.func).sort((a,b)=>b[1]-a[1]).map(([f])=>f)}; })
+    .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+}
+const ehEu = e => e.nomes.some(isMe) || isMe(e.nome);
+function viewEquipe(){
+  const todos = equipe();
+  const cont = f => todos.filter(e=>e.func[f]).length;
+  if(eqF !== 'todos' && !cont(eqF)) eqF = 'todos';
+  const q = norm(eqQ);
+  const lista = todos.filter(e => (eqF==='todos' || e.func[eqF]) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
+  const row = e => { const px = e.prox[0];
+    return '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
+      +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(e.funcs.join(' · ')):'ainda não escalado')+'</div></div>'
+      +(px?'<span class="pill" title="Próxima escala">'+esc(fmtShort(px.c.data))+'</span>':'<span></span>')+'</a>'; };
+  return '<h1>Membros</h1><p class="sub">Todos que servem no ministério, com as funções de cada um.</p>'
+    +'<input id="eqq" type="search" placeholder="Buscar pessoa" value="'+esc(eqQ)+'" aria-label="Buscar pessoa">'
+    +'<div class="chips" style="margin:12px 0 16px"><button class="chip'+(eqF==='todos'?' on':'')+'" data-eqf="todos">Todos · '+todos.length+'</button>'
+    +FUNC_EQ.filter(cont).map(f=>'<button class="chip'+(eqF===f?' on':'')+'" data-eqf="'+esc(f)+'">'+esc(f==='Líder de adoração'?'Líderes':f)+' · '+cont(f)+'</button>').join('')+'</div>'
+    +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">'+(todos.length?'Ninguém encontrado.':'Ninguém na escala ainda.')+'</p></div>');
+}
+function viewPessoa(k){
+  const e = equipe().find(x=>x.k===k);
+  if(!e) return '<a class="back" href="#equipe">← Membros</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
+  const linha = x => '<a class="row" href="#ver-'+esc(x.c.id)+'">'+dateBox(x.c)+'<div><div class="t">'+esc(titleOf(x.c))+' <span class="muted" style="font-weight:500">· '+esc(fmtShort(x.c.data))+'</span></div><div class="d">'+esc(x.f.join(' · '))+'</div></div><span></span></a>';
+  const desde = e.lista.length ? fmtBig(e.lista[0].c.data) : '';
+  const ultimos = e.feitos.slice(-10).reverse();
+  return '<a class="back" href="#equipe">← Membros</a>'
+    +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
+    +'<p class="sub">'+(e.funcs.length?esc(e.funcs.join(' · ')):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
+    +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
+    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f)+' · '+e.func[f]+'×</span>').join('')+'</div>':'')
+    +(e.func['Líder de adoração']?'<div class="btns"><a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a></div>':'')
+    +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')
+    +(ultimos.length?'<h2>Últimos cultos</h2><div class="card list">'+ultimos.map(linha).join('')+'</div>':'');
 }
 /* ---------- Acervo de músicas ---------- */
 const ACF = [['nome','Música'],['artista','Artista / ministério'],['tom','Tom original'],['categoria','Classe (Louvor, Testemunho, Oração…)'],['andamento','Andamento (Rápida, Média, Lenta)'],['idade','Idade (Nova, Antiga…)'],['tema','Tema'],['lideres','Líderes que já ministram (separe por vírgula)'],['link','Link de referência (https://…)'],['cifra','Link da cifra (https://…)'],['obs','Observações']];
@@ -917,7 +974,7 @@ function mostrarBanner(){
 const route = () => (location.hash||'').slice(1) || 'agenda';
 function render(){
   const r = route();
-  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
+  const tab = r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
   document.body.classList.toggle('semabas', fase !== 'app');
   const eb = $('#eubtn'); if(eu){ eb.innerHTML = av(eu,'sm'); eb.classList.add('ic'); eb.setAttribute('aria-label','Você: '+eu); } else { eb.innerHTML = ICO.users; eb.classList.add('ic'); eb.setAttribute('aria-label','Minha conta'); }
@@ -943,8 +1000,8 @@ function render(){
     else h = '<div class="card empty"><p class="muted">Culto não encontrado.</p></div>';
     app.innerHTML = h; return;
   }
-  h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? viewLideres() : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
-  if(precisaHist(r) && hist.estado === 'carregando' && (r==='historico'||r==='lideres'||r.startsWith('lider-'))) h = '<p class="muted" style="margin:0 0 10px">Carregando o histórico…</p>' + h;
+  h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? viewLideres() : r==='equipe' ? viewEquipe() : r.startsWith('pessoa-') ? viewPessoa(r.slice(7)) : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
+  if(precisaHist(r) && hist.estado === 'carregando' && (r==='historico'||r==='lideres'||r.startsWith('lider-')||r==='equipe'||r.startsWith('pessoa-'))) h = '<p class="muted" style="margin:0 0 10px">Carregando o histórico…</p>' + h;
   h += '<p class="note">'+(mode==='firebase'?'Atualiza em tempo real para todos · versão '+APP_VERSION:'Modo demonstração: os dados ficam só neste navegador · versão '+APP_VERSION)+'</p>';
   app.innerHTML = h;
 }
@@ -988,6 +1045,7 @@ app.addEventListener('click', async e=>{
   if(b.dataset.tr){ transp[b.dataset.tr] = (transp[b.dataset.tr]||0) + (+b.dataset.d); render(); return; }
   if(b.dataset.meus){ soMeus = b.dataset.meus === '1'; render(); return; }
   if(b.dataset.ldano){ ldAno = b.dataset.ldano; render(); return; }
+  if(b.dataset.eqf){ eqF = b.dataset.eqf; render(); return; }
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
@@ -1084,6 +1142,7 @@ app.addEventListener('input', e=>{
   if(t.id === 'acq'){ acQ = t.value; $('#acbox').innerHTML = acRows(); return; }
   if(t.id === 'rq'){ $('#rbox').innerHTML = repAcRows(t.value); return; }
   if(mdraft && t.dataset.m){ mdraft[t.dataset.m] = t.value; return; }
+  if(t.id === 'eqq'){ eqQ = t.value; const pos = t.selectionStart; render(); const n = $('#eqq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
   if(t.id === 'ldq'){ ldQ = t.value; const pos = t.selectionStart; render(); const n = $('#ldq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} } return; }
   if(t.id === 'q'){ libQ = t.value; $('#libbox').innerHTML = libRows(); return; }
   if(t.id === 'euq'){ const q = norm(t.value); app.querySelectorAll('#pick button').forEach(b=>b.hidden = !!q && !norm(b.dataset.eu).includes(q)); return; }

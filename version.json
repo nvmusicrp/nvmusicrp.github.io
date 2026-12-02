@@ -1,9 +1,7 @@
 {
-  "versao": "2.5.0",
-  "data": "2026-12-01",
+  "versao": "2.6.0",
+  "data": "2026-12-02",
   "notas": [
-    "App mais leve e funciona sem internet",
-    "Apelidos para quem aparece com outro nome na escala",
-    "Backup semanal no Telegram do escalador"
+    "Nova aba Membros com todos do ministério"
   ]
 }
