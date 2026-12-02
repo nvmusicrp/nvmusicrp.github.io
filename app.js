@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.7.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.7.1', data:'2026-12-02', itens:['Repertório: só o escalador e o líder de adoração do culto publicam ou editam']},
   {versao:'2.7.0', data:'2026-12-02', itens:['Músicas: botão "Adicionar música" no alto da tela','Botão "Voltar ao início" no fim das telas compridas']},
   {versao:'2.6.1', data:'2026-12-02', itens:['Membros: a lista mostra só as pessoas; as datas ficam na página de cada uma','"Quantas vezes cada um foi escalado" saiu da Escala e virou "Vezes escalado por mês" na página da pessoa']},
   {versao:'2.6.0', data:'2026-12-02', itens:['Nova aba Membros: todos que servem no ministério, com foto, funções e próxima escala','Toque numa pessoa para ver as próximas escalas, os últimos cultos e as funções']},
@@ -347,12 +348,14 @@ function viewCulto(id){
     +(n?'<p class="sem">Use − e + para ver o tom transposto só no seu aparelho.</p>':'')
     +(pl?'<div class="btns"><a class="btn pri" href="'+esc(pl)+'" target="_blank" rel="noopener">▶ Playlist de referência</a></div>':'')
     +(r.obs?'<p style="white-space:pre-wrap;margin:14px 0 0">'+esc(r.obs)+'</p>':'')
-    +'<div class="btns">'+(canMember?'<a class="btn'+(n?'':' pri')+'" href="#rep-'+esc(c.id)+'">'+(n?'Editar repertório':'Publicar repertório')+'</a>':'')+(n?'<button class="btn" data-copy="rep">Copiar repertório</button>':'')+'</div></div>'
+    +'<div class="btns">'+(podeRep(c)?'<a class="btn'+(n?'':' pri')+'" href="#rep-'+esc(c.id)+'">'+(n?'Editar repertório':'Publicar repertório')+'</a>':'')+(n?'<button class="btn" data-copy="rep">Copiar repertório</button>':'')+'</div></div>'
     +(config&&(config.apoio||[]).length&&n?'<p class="sem">Equipe de apoio que consulta este repertório aqui: '+esc(config.apoio.join(' · '))+'.</p>':'')
     +cardNotificar(c, n, futuro);
 }
 /* ---------- Avisar pelo Telegram (escalador ou líder do culto) ---------- */
 const NOTIF = [['escala','📣 Escala'],['repertorio','🎵 Repertório'],['lembrete','⏰ Lembrete'],['cobrar','🔔 Cobrar confirmação']];
+// Repertório: o escalador ou o líder de adoração do culto (as regras do banco exigem o mesmo)
+function podeRep(c){ return !!(isAdmin || (canMember && c && c.lider && isMe(c.lider))); }
 function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (isAdmin || (canMember && c && c.lider && membro && isMe(c.lider)))); }
 function botaoNotif(tipo, rotulo, cid, extra){
   const k = tipo+'|'+cid, armado = delArm === 'n:'+k;
@@ -1003,8 +1006,8 @@ function renderTela(){
     app.innerHTML = !isAdmin ? '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Só quem administra o acervo pode alterá-lo.</p></div>' : mdraft ? viewMusicaEdit() : '<div class="card empty"><p class="muted">Música não encontrada.</p></div>'; return;
   }
   if(r.startsWith('rep-') || r.startsWith('escala-')){
-    const ok = r.startsWith('rep-') ? canMember : isAdmin;
-    if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só integrantes do ministério publicam repertórios.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
+    const ok = r.startsWith('rep-') ? podeRep(cultos.find(x=>x.id===r.slice(4))) : isAdmin;
+    if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só o escalador e o líder de adoração deste culto publicam o repertório.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
     else if(r.startsWith('rep-') && draft) h = viewRep();
     else if(r.startsWith('escala-') && edraft) h = viewEscalaEdit();
     else h = '<div class="card empty"><p class="muted">Culto não encontrado.</p></div>';

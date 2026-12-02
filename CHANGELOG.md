@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## App 2.7.1 — 02/12/2026
+- Repertório: o botão "Publicar/Editar repertório" aparece só para o escalador e para o líder de
+  adoração daquele culto (pelo nome do cadastro ou apelido).
+- firestore.rules: repertório só escalador ou líder de adoração do culto; confirmações só o escalador
+  ou a própria pessoa (nome ou apelido, sem diferença de maiúsculas). **Colar e publicar no console.**
+
 ## App 2.7.0 — 02/12/2026
 - Músicas: "+ Adicionar música" e "Importar planilha" sobem para o alto da tela (escalador).
 - Botão "↑ Voltar ao início" no fim de qualquer tela comprida (mais de ~2 telas de altura):

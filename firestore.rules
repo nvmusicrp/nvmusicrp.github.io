@@ -7,7 +7,8 @@ rules_version = '2';
 //
 // Perfis (coleção "membros", um documento por e-mail):
 //   escalador  -> lê e altera tudo
-//   integrante -> lê tudo; grava repertórios e confirmações de presença
+//   integrante -> lê tudo; publica o repertório dos cultos em que é líder de adoração
+//                 e confirma/avisa "não posso" só com o próprio nome (ou apelido)
 //   consulta   -> só lê
 // Se uma coleção nova for criada no app, inclua aqui a regra dela.
 // =====================================================================
@@ -29,6 +30,19 @@ service cloud.firestore {
     function escalador()  { return ehDono() || (logado() && membro() && papel() == 'escalador'); }
     function integrante() { return escalador() || (logado() && membro() && papel() == 'integrante'); }
     function meuNome()    { return get(/databases/$(database)/documents/membros/$(email())).data.nome; }
+    // Nomes da pessoa: o do cadastro e até 5 apelidos (sem diferença de maiúsculas)
+    function cadastro()   { return get(/databases/$(database)/documents/membros/$(email())).data; }
+    function ehMeuNome(n) {
+      let c = cadastro(); let a = c.get('apelidos', []);
+      return n is string && (n.lower() == c.get('nome', '').lower()
+        || (a.size() > 0 && n.lower() == a[0].lower()) || (a.size() > 1 && n.lower() == a[1].lower())
+        || (a.size() > 2 && n.lower() == a[2].lower()) || (a.size() > 3 && n.lower() == a[3].lower())
+        || (a.size() > 4 && n.lower() == a[4].lower()));
+    }
+    function liderDe(id) {
+      return exists(/databases/$(database)/documents/cultos/$(id))
+        && ehMeuNome(get(/databases/$(database)/documents/cultos/$(id)).data.get('lider', ''));
+    }
     function leitor()     { return escalador() || (logado() && (membro() || consultaAberta())); }
 
     // Escala, músicas, avisos e versão dos dados: todos leem, só o escalador altera
@@ -37,9 +51,15 @@ service cloud.firestore {
     match /config/{id}  { allow read: if leitor() || (logado() && id == 'acesso'); allow write: if escalador(); }
     match /meta/{id}    { allow read: if leitor(); allow write: if escalador(); }
 
-    // Repertórios e confirmações: integrantes também gravam
-    match /repertorios/{id}  { allow read: if leitor(); allow write: if integrante(); }
-    match /confirmacoes/{id} { allow read: if leitor(); allow write: if integrante(); }
+    // Repertório: escalador ou o líder de adoração daquele culto (id do repertório = id do culto)
+    match /repertorios/{id}  { allow read: if leitor(); allow write: if escalador() || (integrante() && liderDe(id)); }
+    // Confirmações: escalador ou a própria pessoa (nome do cadastro ou apelido)
+    match /confirmacoes/{id} {
+      allow read: if leitor();
+      allow create, update: if escalador() || (integrante() && ehMeuNome(request.resource.data.nome)
+                                 && (resource == null || ehMeuNome(resource.data.nome)));
+      allow delete: if escalador() || (integrante() && ehMeuNome(resource.data.nome));
+    }
 
     // Membros: cada um lê o próprio perfil; só o escalador gerencia
     match /membros/{mail} {
