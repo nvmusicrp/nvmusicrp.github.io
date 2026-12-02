@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.10.1 + Robô 3.7.1 — 02/12/2026
+- O perfil "Escalador" aparece como **"Gestor do App"** em todos os textos do app e do robô.
+  O valor gravado no banco continua `papel:'escalador'` (as regras e versões antigas dependem dele).
+
 ## App 2.10.0 — 02/12/2026
 - Gestão > pessoa: ao marcar Vocal aparece "Naipe vocal" (Soprano, Contralto, Tenor, Barítono ou não
   definido). Gravado em `config/nomes.naipes`. Membros e Gestão mostram "Vocal (Tenor)".

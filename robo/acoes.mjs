@@ -216,7 +216,7 @@ export async function avisarAusencia(ctx, c, pessoa, dest, quem) {
 export async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes, extra) {
   const chats = chatsDaPessoa(dest, quem, pessoa.nome);
   if (!chats.size) return;
-  const avisados = nomes.length ? 'Avisamos pelo Telegram: ' + N.h(nomes.join(', ')) + '.' : 'Ninguém mais deste culto está com o Telegram conectado ainda; o escalador vê no app.';
+  const avisados = nomes.length ? 'Avisamos pelo Telegram: ' + N.h(nomes.join(', ')) + '.' : 'Ninguém mais deste culto está com o Telegram conectado ainda; o gestor do app vê no app.';
   const texto = (tipo === 'nao' ? '📝 Você registrou <b>ausência</b> na escala' : '📝 Você <b>confirmou presença</b> na escala')
     + '\n' + N.cabecalho(c) + (N.horario(c) ? '\n' + N.horario(c) : '') + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>'
     + (tipo === 'nao' ? '\nSeu nome saiu da escala e a função ficou vaga.' : '') + (extra ? '\n' + extra : '') + '\n\n' + avisados;
@@ -258,8 +258,8 @@ export async function confirmarComo(ctx, c, nomes, dest, quem) {
   if (aus) {
     const d = await devolverNaEscala(ctx, c.id, aus.nome);
     if (d && d.voltou.length) { c = d.culto; p = N.pessoasCulto(c).get(N.norm(aus.nome)); antes = 'nao'; }
-    if (d && d.ocupadas.length) extra = 'Já preenchida por outra pessoa: ' + N.h(d.ocupadas.join(', ')) + '. Fale com o escalador.';
-    if (!p) return { erro: 'Sua função já foi preenchida por outra pessoa. Fale com o escalador.', enviados: 0, semTelegram: [] };
+    if (d && d.ocupadas.length) extra = 'Já preenchida por outra pessoa: ' + N.h(d.ocupadas.join(', ')) + '. Fale com o gestor do app.';
+    if (!p) return { erro: 'Sua função já foi preenchida por outra pessoa. Fale com o gestor do app.', enviados: 0, semTelegram: [] };
   }
   if (!p) return { erro: 'Você não está na escala deste culto.' };
   const prev = await ctx.fs.get('confirmacoes/' + c.id + '__' + N.norm(p.nome).replace(/[^a-z0-9]+/g, '-'));
@@ -292,7 +292,7 @@ export async function processarFila(ctx, pessoas) {
       else if (n.culto && !c) r = { erro: 'Culto não encontrado.' };
       else if (n.tipo === 'confirmou') r = await confirmarComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id, recibo: true });
       else if (n.tipo === 'naoposso') r = await naoPossoComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id });
-      else if (c ? !podeNoCulto(autor, c) : autor.papel !== 'escalador') r = { erro: c ? 'Só o escalador ou o líder de adoração deste culto podem avisar.' : 'Só o escalador manda aviso para todos.' };
+      else if (c ? !podeNoCulto(autor, c) : autor.papel !== 'escalador') r = { erro: c ? 'Só o gestor do app ou o líder de adoração deste culto podem avisar.' : 'Só o gestor do app manda aviso para todos.' };
       else {
         const nome = autor.nome || '';
         const rep = c ? await ctx.fs.get('repertorios/' + c.id) : null;

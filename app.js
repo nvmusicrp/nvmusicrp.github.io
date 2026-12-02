@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.10.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.10.1', data:'2026-12-02', itens:['O perfil "Escalador" agora se chama "Gestor do App" (no app e no robô do Telegram)']},
   {versao:'2.10.0', data:'2026-12-02', itens:['Gestão: para quem é Vocal, escolha o naipe (Soprano, Contralto, Tenor ou Barítono)','O naipe aparece na aba Membros: "Vocal (Tenor)"']},
   {versao:'2.9.1', data:'2026-12-02', itens:['Importar dados e Versão e manutenção foram para a aba Gestão']},
   {versao:'2.9.0', data:'2026-12-02', itens:['Nova aba Gestão (só escalador): funções de cada pessoa no ministério e perfil no app, em um lugar só','Dá para definir as funções de quem ainda não tem e-mail','Liberar acesso direto pela pessoa da escala, só informando o e-mail']},
@@ -664,7 +665,7 @@ function viewAvisos(){
     +(isAdmin?'<div class="btns"><button class="btn" id="cfged">Editar avisos</button></div>':'')
     +(isAdmin&&tgCfg&&tgCfg.bot&&authUser?'<h2>Comunicado pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para todos que ligaram o Telegram ('+tgLig.length+' hoje). Toque duas vezes para enviar.</p><label for="notiftxt" style="margin-top:0">Mensagem</label><textarea id="notiftxt" data-ntk="todos" rows="3" placeholder="Ex.: reunião geral do ministério no sábado às 15h">'+esc(notifTxt.todos||'')+'</textarea><div class="btns">'+botaoNotif('mensagem','Enviar para todos','todos',' pri')+'</div></div>':'')
     +'<h2>Quem pode fazer o quê</h2><div class="card" style="padding:6px 14px"><table><tbody>'
-    +'<tr><td><b>Escalador</b></td><td>Monta e altera a escala, importa arquivos, cuida das músicas, dos avisos e de quem tem acesso</td></tr>'
+    +'<tr><td><b>Gestor do App</b></td><td>Monta e altera a escala, importa arquivos, cuida das músicas, dos avisos e de quem tem acesso</td></tr>'
     +'<tr><td><b>Integrante</b></td><td>Confirma presença e publica o repertório quando for líder</td></tr>'
     +'<tr><td><b>Consulta</b></td><td>Vê escala, repertórios, histórico e avisos (som, projeção, LIBRAS…)</td></tr>'
     +'</tbody></table></div>';
@@ -678,7 +679,7 @@ const ICO = {
   gear:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
 ICO.tg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.7 1.6 1.8 5.6c.2.7 1.1.9 1.6.4l2.7-2.5 4.8 3.5c.6.4 1.4.1 1.6-.6l3.2-15.3c.2-.9-.7-1.6-1.7-1.3Z"/><path d="m7.5 14.2 9.8-7.1-7.3 8.4"/></svg>';
 const icoBox = k => '<span class="avt" style="background:var(--accsoft);color:var(--acc)">'+ICO[k]+'</span>';
-const PAPEIS = {escalador:'Escalador', integrante:'Integrante', consulta:'Consulta'};
+const PAPEIS = {escalador:'Gestor do App', integrante:'Integrante', consulta:'Consulta'};
 function viewLogin(){
   const nome = CFG.nomeMinisterio || 'NV Music Jacarepaguá';
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
@@ -799,7 +800,7 @@ function viewGestaoPessoa(k){
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
     +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+(sou&&p!=='escalador'?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
-    +(sou?'<p class="sem">Você não pode tirar o seu próprio perfil de escalador.</p>':'')
+    +(sou?'<p class="sem">Você não pode tirar o seu próprio perfil de gestor do app.</p>':'')
     +'<label for="g-apelidos">Outros nomes na escala (opcional)</label><input id="g-apelidos" value="'+esc(m?(m.apelidos||[]).join(', '):'')+'" placeholder="Separe por vírgula"></div>'
     +'<div class="btns"><button class="btn pri" data-gsalvar="'+esc(e.k)+'">Salvar</button>'
     +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
@@ -1054,7 +1055,7 @@ function renderTela(){
   }
   if(r.startsWith('rep-') || r.startsWith('escala-')){
     const ok = r.startsWith('rep-') ? podeRep(cultos.find(x=>x.id===r.slice(4))) : isAdmin;
-    if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só o escalador e o líder de adoração deste culto publicam o repertório.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
+    if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só o gestor do app e o líder de adoração deste culto publicam o repertório.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
     else if(r.startsWith('rep-') && draft) h = viewRep();
     else if(r.startsWith('escala-') && edraft) h = viewEscalaEdit();
     else h = '<div class="card empty"><p class="muted">Culto não encontrado.</p></div>';
@@ -1120,7 +1121,7 @@ app.addEventListener('click', async e=>{
     const m = e.cad, emailN = m ? m.id : (($('#g-email')||{}).value||'').trim().toLowerCase();
     if(!m && emailN && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailN)){ toast('E-mail inválido'); return; }
     if(!m && emailN && membros.some(x=>x.id===emailN)){ toast('Esse e-mail já tem cadastro com outro nome'); return; }
-    if(m && authUser && m.id===authUser.email.toLowerCase() && papelN!=='escalador'){ toast('Você não pode tirar seu próprio perfil de escalador'); return; }
+    if(m && authUser && m.id===authUser.email.toLowerCase() && papelN!=='escalador'){ toast('Você não pode tirar seu próprio perfil de gestor do app'); return; }
     const lote = [];
     if(m){ const {id, ...x} = m; lote.push({path:'membros/'+id, data:{...x, papel:papelN, apelidos}}); }
     else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
@@ -1137,14 +1138,14 @@ app.addEventListener('click', async e=>{
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
   if(b.dataset.eu !== undefined){ eu = b.dataset.eu; euManual = true; try{ eu ? localStorage.setItem(LSEU, eu) : localStorage.removeItem(LSEU); }catch(err){} soMeus = false; toast(eu ? 'Olá, '+eu.split(' ')[0]+'!' : 'Pronto'); location.hash = 'agenda'; return; }
   if(b.dataset.voltar){ const cid = b.dataset.voltar, nome = b.dataset.nome; if(delArm !== 'v|'+cid){ delArm = 'v|'+cid; render(); return; } delArm = null; b.disabled = true;
-    if(await guarded(()=>setConf(cid, nome, 'sim'))){ if(tgCfg && tgCfg.bot) enviarNotif('confirmou', cid, {campos:{antes:'nao'}, msg:'Pronto! Você voltou para a escala.'}); else { toast('Confirmado. Peça ao escalador para colocar seu nome de volta.'); render(); } } else render();
+    if(await guarded(()=>setConf(cid, nome, 'sim'))){ if(tgCfg && tgCfg.bot) enviarNotif('confirmou', cid, {campos:{antes:'nao'}, msg:'Pronto! Você voltou para a escala.'}); else { toast('Confirmado. Peça ao gestor do app para colocar seu nome de volta.'); render(); } } else render();
     return; }
   if(b.dataset.conf){ const c = cultos.find(x=>x.id===(b.dataset.cid || r.slice(4))); const n = c && pessoasDe(c).find(isMe); if(!n) return; const v = b.dataset.conf;
     if(v==='n'){
       const k = 'nao|'+c.id; if(delArm !== k){ delArm = k; b.textContent = 'Toque de novo: avisar que não posso'; return; }
       delArm = null; b.disabled = true;
       if(await guarded(()=>setConf(c.id, n, 'nao'))){
-        if(tgCfg && tgCfg.bot) enviarNotif('naoposso', c.id, {msg:'Anotado. Seu nome saiu da escala e o escalador foi avisado.'}); else { toast('Anotado: você não pode neste culto.'); render(); }
+        if(tgCfg && tgCfg.bot) enviarNotif('naoposso', c.id, {msg:'Anotado. Seu nome saiu da escala e o gestor do app foi avisado.'}); else { toast('Anotado: você não pode neste culto.'); render(); }
       } else render();
       return;
     }

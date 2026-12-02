@@ -184,7 +184,7 @@ assert.equal(msgs(out).length, 0);
 put('pedidos/novo@x.com', { nome: 'Pessoa Nova', em: H });
 out = await cron(H + 5 * 60000);
 const ped = msgs(out).find(m => m.chat_id === 555); assert.match(ped.text, /Novo pedido/); assert.ok(ped.reply_markup);
-out = await botao(111, 'pi|novo@x.com', ped.reply_markup); assert.match(out.find(x => x.metodo === 'answerCallbackQuery').text, /Só o escalador/);
+out = await botao(111, 'pi|novo@x.com', ped.reply_markup); assert.match(out.find(x => x.metodo === 'answerCallbackQuery').text, /Só o gestor do app/);
 out = await botao(555, 'pi|novo@x.com', ped.reply_markup);
 assert.deepEqual({ ...ler('membros/novo@x.com'), em: 0 }, { nome: 'Pessoa Nova', papel: 'integrante', email: 'novo@x.com', em: 0 }); assert.ok(!banco.has('pedidos/novo@x.com'));
 assert.match(out.find(x => x.metodo === 'editMessageText').text, /liberado como <b>Integrante/);
@@ -202,7 +202,7 @@ assert.ok(!msgs(out).some(m => m.chat_id === 222 && /Repertório/.test(m.text)),
 assert.ok(msgs(out).some(m => m.chat_id === 555 && /Repertório (publicado|atualizado)/.test(m.text)), 'escalador recebe todo repertório');
 // /rodar (escalador)
 out = await texto(555, '/rodar'); assert.match(msgs(out).pop().text, /Rodei os avisos/);
-out = await texto(111, '/rodar'); assert.match(msgs(out)[0].text, /Só o escalador/);
+out = await texto(111, '/rodar'); assert.match(msgs(out)[0].text, /Só o gestor do app/);
 
 // 8) fila: muitas mensagens numa rodada
 for (let i = 0; i < 40; i++) { put('membros/p' + i + '@x.com', { nome: 'Pessoa ' + i, papel: 'integrante' }); put('telegram/p' + i + '@x.com', { chatId: 1000 + i }); }
@@ -214,10 +214,10 @@ out = await cron(H + 25 * 60000); assert.equal(msgs(out).length, 5); assert.ok(!
 
 // 10) comandos do escalador e do líder
 const H2 = Date.now();
-out = await texto(222, '/aviso Ensaio sábado 15h'); assert.match(msgs(out)[0].text, /Só o escalador manda aviso para todos/);
+out = await texto(222, '/aviso Ensaio sábado 15h'); assert.match(msgs(out)[0].text, /Só o gestor do app manda aviso para todos/);
 out = await texto(222, '/aviso 06/12 noite Chegar 16h para passagem'); assert.match(msgs(out).pop().text, /✅ Enviado para/);
 assert.ok(msgs(out).some(m => m.chat_id === 111 && /Aviso para a banda[\s\S]*Chegar 16h[\s\S]*— André Souza/.test(m.text)), 'banda recebe aviso do líder');
-out = await texto(111, '/aviso 06/12 noite oi'); assert.match(msgs(out)[0].text, /Só o escalador ou o líder de adoração/);
+out = await texto(111, '/aviso 06/12 noite oi'); assert.match(msgs(out)[0].text, /Só o gestor do app ou o líder de adoração/);
 out = await texto(555, '/aviso Reunião geral domingo'); const nTodos = msgs(out).filter(m => /Aviso do ministério/.test(m.text)).length; assert.ok(nTodos >= 40, 'todos recebem: ' + nTodos);
 out = await texto(555, '/aviso 06/12 oi'); assert.match(msgs(out)[0].text, /mais de um culto/);
 out = await texto(555, '/lembrar 06/12 noite'); assert.ok(msgs(out).some(m => m.chat_id === 111 && /Lembrete[\s\S]*Teclado[\s\S]*Este é o Dia/.test(m.text) && m.reply_markup));
@@ -230,7 +230,7 @@ assert.ok(!msgs(out).some(m => m.chat_id === 111), 'quem avisou que não pode n�
 await botao(111, 'c1|c2026-12-06-noite', null);
 out = await texto(555, '/pendentes 06/12 noite'); assert.match(msgs(out)[0].text, /confirmaram: Caio Mendes/);
 // /trocar
-out = await texto(111, '/trocar 09/12 Baixo Ninguém'); assert.match(msgs(out)[0].text, /Só o escalador/);
+out = await texto(111, '/trocar 09/12 Baixo Ninguém'); assert.match(msgs(out)[0].text, /Só o gestor do app/);
 out = await texto(555, '/trocar 09/12 Guitarra andré souza');
 let tr = msgs(out).pop(); if (process.env.VERBOSO) console.log('--- /trocar ---\n' + tr.text);
 assert.match(tr.text, /Guitarra: — → <b>André Souza/); assert.equal(ler('cultos/c2026-12-09-quarta').escala.Guitarra, 'André Souza');
@@ -251,7 +251,7 @@ r = await W.fetch(new Request(ORIGEM + '/notificar', { method: 'POST' }), env);
 assert.equal(r.headers.get('access-control-allow-origin'), 'https://nvmusicrp.github.io');
 const j = await r.json(); if (process.env.VERBOSO) console.log('--- /notificar ---\n' + j.feitos.map(f => f.id + ': ' + f.texto).join('\n'));
 const f = Object.fromEntries(j.feitos.map(x => [x.id, x]));
-assert.ok(f.n1.enviados >= 1); assert.ok(f.n6.enviados >= 1, 'não posso pelo app'); assert.match(f.n2.texto, /Só o escalador ou o líder de adoração/); assert.ok(f.n3.enviados >= 40);
+assert.ok(f.n1.enviados >= 1); assert.ok(f.n6.enviados >= 1, 'não posso pelo app'); assert.match(f.n2.texto, /Só o gestor do app ou o líder de adoração/); assert.ok(f.n3.enviados >= 40);
 assert.equal(ler('notificacoes/n1').pendente, false); assert.equal(ler('notificacoes/n2').resultado.erro.length > 0, true);
 r = await W.fetch(new Request(ORIGEM + '/notificar', { method: 'OPTIONS' }), env); assert.equal(r.status, 204);
 // fila também é processada pelo cron
@@ -315,7 +315,7 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   assert.ok(b.repertorios['c2026-12-06-noite'] && b.acervo.length >= 2 && b.membros.length >= 3 && b.config.igreja);
   assert.match(docs[0].document.nome, /^backup-escala-2026-12-07\.json$/);
   out = await cron(seg + 30 * 60000); assert.ok(!out.some(x => x.metodo === 'sendDocument'), 'uma vez por semana');
-  out = await texto(111, '/backup'); assert.match(msgs(out)[0].text, /Só o escalador/);
+  out = await texto(111, '/backup'); assert.match(msgs(out)[0].text, /Só o gestor do app/);
   out = await texto(555, '/backup'); assert.ok(out.some(x => x.metodo === 'sendDocument' && x.chat_id === 555)); }
 
 // 16) apelidos: o mesmo membro aparece com outro nome na escala

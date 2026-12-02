@@ -59,6 +59,8 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 
 Telegram: os segredos `TELEGRAM_TOKEN` e `FIREBASE_SERVICE_ACCOUNT` ficam **só** nas variáveis secretas do Cloudflare (e, se usado, nos Secrets do GitHub). O workflow `telegram.yml` foi removido (o robô roda só no Cloudflare; webhook e getUpdates não convivem). Nunca coloque token ou chave em arquivo do repositório nem no app.
 
+Perfis: no banco `papel` é `'escalador' | 'integrante' | 'consulta'`; na tela o `escalador` aparece como **"Gestor do App"** (`PAPEIS` em app.js, `PAPEL_NOME` no robô). Não renomeie o valor gravado.
+
 Tipos de culto: `Dom Manhã`, `Dom Noite`, `Quarta`, `Especial` (o nome do evento fica em `extra`).
 Na escala, `''` = ainda não definido; `'-'` = a função não terá ninguém.
 Tons em cifra americana (C, C#, Db… Am). Nomes de pessoas em caixa mista ("Maria Souza").

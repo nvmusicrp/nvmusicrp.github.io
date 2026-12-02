@@ -870,8 +870,8 @@ function tecladoPedido(email) {
 }
 function textoAjuda(papel) {
   let t = "<b>Comandos</b>\n/proximos \u2014 seus pr\xF3ximos cultos\n/escala \u2014 pr\xF3ximos cultos com a banda\n/repertorio \u2014 repert\xF3rio do pr\xF3ximo culto\n/confirmar \u2014 confirmar presen\xE7a\n/musica nome \u2014 procurar no acervo (tom)\n/avisos \u2014 hor\xE1rios e prazos\n/parar \u2014 deixar de receber";
-  if (papel === "escalador" || papel === "integrante") t += "\n\n<b>Escalador e l\xEDder de adora\xE7\xE3o do culto</b>\n/aviso 06/12 noite texto \u2014 mensagem para a banda\n/lembrar 06/12 noite \u2014 lembrete com hor\xE1rio e repert\xF3rio\n/pendentes 06/12 noite \u2014 quem n\xE3o confirmou (bot\xE3o Cobrar)";
-  if (papel === "escalador") t += "\n\n<b>S\xF3 escalador</b>\n/aviso texto \u2014 mensagem para todos\n/trocar 06/12 noite Teclado Nome \u2014 muda a escala e avisa\n/rodar \u2014 verifica os avisos agora\n/backup \u2014 recebe o backup do app";
+  if (papel === "escalador" || papel === "integrante") t += "\n\n<b>Gestor do App e l\xEDder de adora\xE7\xE3o do culto</b>\n/aviso 06/12 noite texto \u2014 mensagem para a banda\n/lembrar 06/12 noite \u2014 lembrete com hor\xE1rio e repert\xF3rio\n/pendentes 06/12 noite \u2014 quem n\xE3o confirmou (bot\xE3o Cobrar)";
+  if (papel === "escalador") t += "\n\n<b>S\xF3 gestor do app</b>\n/aviso texto \u2014 mensagem para todos\n/trocar 06/12 noite Teclado Nome \u2014 muda a escala e avisa\n/rodar \u2014 verifica os avisos agora\n/backup \u2014 recebe o backup do app";
   if (papel === "escalador" || papel === "integrante") t += "\n\n<b>L\xEDder de adora\xE7\xE3o:</b> para publicar o repert\xF3rio, mande aqui a lista como no WhatsApp:\n<code>Repert\xF3rio domingo noite\n1. M\xFAsica \u2014 D\n2. Outra m\xFAsica \u2014 E\nhttps://link-da-playlist</code>";
   return t;
 }
@@ -1193,7 +1193,7 @@ async function avisarAusencia(ctx, c, pessoa, dest, quem) {
 async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes, extra) {
   const chats = chatsDaPessoa(dest, quem, pessoa.nome);
   if (!chats.size) return;
-  const avisados = nomes.length ? "Avisamos pelo Telegram: " + h(nomes.join(", ")) + "." : "Ningu\xE9m mais deste culto est\xE1 com o Telegram conectado ainda; o escalador v\xEA no app.";
+  const avisados = nomes.length ? "Avisamos pelo Telegram: " + h(nomes.join(", ")) + "." : "Ningu\xE9m mais deste culto est\xE1 com o Telegram conectado ainda; o gestor do app v\xEA no app.";
   const texto = (tipo === "nao" ? "\u{1F4DD} Voc\xEA registrou <b>aus\xEAncia</b> na escala" : "\u{1F4DD} Voc\xEA <b>confirmou presen\xE7a</b> na escala") + "\n" + cabecalho(c) + (horario(c) ? "\n" + horario(c) : "") + "\nFun\xE7\xE3o: <b>" + h(pessoa.funcoes) + "</b>" + (tipo === "nao" ? "\nSeu nome saiu da escala e a fun\xE7\xE3o ficou vaga." : "") + (extra ? "\n" + extra : "") + "\n\n" + avisados;
   const teclado = ("c1|" + c.id).length <= 64 ? { inline_keyboard: [[tipo === "nao" ? { text: "\u2705 Mudei de ideia, consigo ir", callback_data: "c1|" + c.id } : { text: "\u274C N\xE3o vou poder mais", callback_data: "c0|" + c.id }]] } : null;
   for (const chat of chats) await enviar(ctx, chat, texto, teclado);
@@ -1231,8 +1231,8 @@ async function confirmarComo(ctx, c, nomes, dest, quem) {
       p = pessoasCulto(c).get(norm(aus.nome));
       antes = "nao";
     }
-    if (d && d.ocupadas.length) extra = "J\xE1 preenchida por outra pessoa: " + h(d.ocupadas.join(", ")) + ". Fale com o escalador.";
-    if (!p) return { erro: "Sua fun\xE7\xE3o j\xE1 foi preenchida por outra pessoa. Fale com o escalador.", enviados: 0, semTelegram: [] };
+    if (d && d.ocupadas.length) extra = "J\xE1 preenchida por outra pessoa: " + h(d.ocupadas.join(", ")) + ". Fale com o gestor do app.";
+    if (!p) return { erro: "Sua fun\xE7\xE3o j\xE1 foi preenchida por outra pessoa. Fale com o gestor do app.", enviados: 0, semTelegram: [] };
   }
   if (!p) return { erro: "Voc\xEA n\xE3o est\xE1 na escala deste culto." };
   const prev = await ctx.fs.get("confirmacoes/" + c.id + "__" + norm(p.nome).replace(/[^a-z0-9]+/g, "-"));
@@ -1261,7 +1261,7 @@ async function processarFila(ctx, pessoas2) {
       else if (n.culto && !c) r = { erro: "Culto n\xE3o encontrado." };
       else if (n.tipo === "confirmou") r = await confirmarComo(ctx, c, nomesDe(autor), dest, { email: autor.id, recibo: true });
       else if (n.tipo === "naoposso") r = await naoPossoComo(ctx, c, nomesDe(autor), dest, { email: autor.id });
-      else if (c ? !podeNoCulto(autor, c) : autor.papel !== "escalador") r = { erro: c ? "S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o escalador manda aviso para todos." };
+      else if (c ? !podeNoCulto(autor, c) : autor.papel !== "escalador") r = { erro: c ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o gestor do app manda aviso para todos." };
       else {
         const nome = autor.nome || "";
         const rep = c ? await ctx.fs.get("repertorios/" + c.id) : null;
@@ -1286,7 +1286,7 @@ async function processarFila(ctx, pessoas2) {
 var ESTADO = "privado/telegram";
 var LIMITE_ENVIOS = 35;
 var VALIDADE_CODIGO = 2 * 24 * 3600 * 1e3;
-var PAPEL_NOME = { integrante: "Integrante", consulta: "Consulta", escalador: "Escalador" };
+var PAPEL_NOME = { integrante: "Integrante", consulta: "Consulta", escalador: "Gestor do App" };
 function criarTelegram(token2, http = fetch) {
   const url = (m) => "https://api.telegram.org/bot" + token2 + "/" + m;
   const tg = async (metodo, corpo) => {
@@ -1489,7 +1489,7 @@ async function tratarUpdate(u, ctx) {
       if (ref.ref && ref.ambiguo) return responder("Tem mais de um culto nesse dia. Diga qual: <code>/aviso 06/12 noite texto</code>");
       if (ref.ref && !ref.culto) return responder("N\xE3o achei esse culto.");
       if (!ref.resto) return responder("Escreva o aviso depois do comando.\n<code>/aviso texto</code> \u2014 para todos\n<code>/aviso 06/12 noite texto</code> \u2014 s\xF3 para a banda desse culto");
-      if (ref.culto ? !podeNoCulto(meu, ref.culto) : meu.papel !== "escalador") return responder(ref.culto ? "S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o desse culto podem avisar a banda." : "S\xF3 o escalador manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>");
+      if (ref.culto ? !podeNoCulto(meu, ref.culto) : meu.papel !== "escalador") return responder(ref.culto ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem avisar a banda." : "S\xF3 o gestor do app manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>");
       const r = await mensagem(ctx, ref.culto, ref.resto, dest, meu.nome);
       return responder("\u2705 " + resumo(r));
     }
@@ -1500,7 +1500,7 @@ async function tratarUpdate(u, ctx) {
       if (ref.ref && ref.ambiguo) return responder("Tem mais de um culto nesse dia. Diga qual, ex.: <code>/" + cmd + " 06/12 noite</code>");
       const c = ref.ref ? ref.culto : meu.papel === "escalador" ? cultos[0] : cultos.find((x) => podeNoCulto(meu, x));
       if (!c) return responder(ref.ref ? "N\xE3o achei esse culto." : "N\xE3o achei um culto seu. Use <code>/" + cmd + " 06/12 noite</code>");
-      if (!podeNoCulto(meu, c)) return responder("S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o desse culto podem usar /" + cmd + ".");
+      if (!podeNoCulto(meu, c)) return responder("S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem usar /" + cmd + ".");
       if (cmd === "lembrar") return responder("\u2705 Lembrete de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + ": " + resumo(await lembrar(ctx, c, reps[c.id], dest, meu.nome)));
       const { confirmaram, naoPodem, pendentes } = await pendentesDoCulto(ctx, c);
       const ligado = (p) => (dest.porNome.get(p.k) || []).length ? "" : " <i>(sem Telegram)</i>";
@@ -1508,7 +1508,7 @@ async function tratarUpdate(u, ctx) {
       return responder(t, pendentes.length ? { inline_keyboard: [[{ text: "\u{1F514} Cobrar os pendentes", callback_data: ("cb|" + c.id).slice(0, 64) }]] } : null);
     }
     case "trocar": {
-      if (meu.papel !== "escalador") return responder("S\xF3 o escalador altera a escala.");
+      if (meu.papel !== "escalador") return responder("S\xF3 o gestor do app altera a escala.");
       const { cultos } = await cultosFuturos(ctx);
       const ref = acharCultoRef(resto, cultos, { padrao: false });
       const uso = "Use: <code>/trocar 06/12 noite Teclado Nome da Pessoa</code>\nFun\xE7\xF5es: L\xEDder de adora\xE7\xE3o, Teclado, Guitarra, Viol\xE3o, Baixo, Bateria, Vocal 1, Vocal 2, Vocal 3. Use <code>-</code> para ningu\xE9m.";
@@ -1535,13 +1535,13 @@ async function tratarUpdate(u, ctx) {
       return responder("\u2705 <b>" + h(tituloDe(c)) + "</b> \xB7 " + dataCurta(c.data) + "\n" + h(pos) + ": " + h(antes || "\u2014") + " \u2192 <b>" + h(nome === "-" ? "ningu\xE9m" : nome) + "</b>\nAvisos enviados: " + r.enviados + ".");
     }
     case "backup": {
-      if (meu.papel !== "escalador") return responder("S\xF3 o escalador recebe o backup.");
+      if (meu.papel !== "escalador") return responder("S\xF3 o gestor do app recebe o backup.");
       await responder("Preparando o backup\u2026");
       const n = await enviarBackup(ctx, dest, meu);
       return n ? void 0 : responder("N\xE3o consegui mandar o arquivo agora. Tente de novo em alguns minutos.");
     }
     case "rodar": {
-      if (meu.papel !== "escalador") return responder("S\xF3 o escalador pode usar /rodar.");
+      if (meu.papel !== "escalador") return responder("S\xF3 o gestor do app pode usar /rodar.");
       const r = await rodadaAvisos(ctx, { semEspera: true });
       return responder("Rodei os avisos agora: " + r.enviados + " enviado(s)" + (r.falhas ? ", " + r.falhas + " falha(s)" : "") + (r.naFila ? ", " + r.naFila + " na fila" : "") + ".");
     }
@@ -1554,7 +1554,7 @@ async function tratarUpdate(u, ctx) {
 async function rascunhoRepertorio(texto, meu, chatId, ctx) {
   const numeradas = texto.split(/\r?\n/).filter((l) => import_importadores.default.lerMusicasDeLinha(l.trim())).length;
   if (numeradas < 2) return enviar2(ctx, chatId, "N\xE3o entendi. " + textoAjuda(meu.papel));
-  if (meu.papel === "consulta") return enviar2(ctx, chatId, "Seu perfil \xE9 de consulta: s\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o escalador publicam repert\xF3rio.");
+  if (meu.papel === "consulta") return enviar2(ctx, chatId, "Seu perfil \xE9 de consulta: s\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam repert\xF3rio.");
   const txt = /repert[oó]rio/i.test(texto) ? texto : "Repert\xF3rio\n" + texto;
   const r = (import_importadores.default.lerWhatsApp(txt) || [])[0];
   if (!r || !r.musicas.length) return enviar2(ctx, chatId, "N\xE3o consegui ler as m\xFAsicas. Use uma por linha: <code>1. Nome da m\xFAsica \u2014 D</code>");
@@ -1577,7 +1577,7 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx) {
     c = liderados.find(doTipo) || liderados[0] || null;
   }
   if (!c) return enviar2(ctx, chatId, "N\xE3o achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repert\xF3rio 06/12 domingo noite</code>" + (meu.papel !== "escalador" ? "\n\n(Voc\xEA s\xF3 pode publicar nos cultos em que \xE9 o l\xEDder.)" : ""));
-  if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + " \xE9 " + h(c.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o escalador publicam o repert\xF3rio.");
+  if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + " \xE9 " + h(c.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");
   await ctx.fs.set("privado/rasc_" + chatId, { cid: c.id, musicas: r.musicas.map((m) => ({ nome: m.nome, tom: m.tom || "", link: "" })), playlist: r.playlist || "", em: ctx.agora, email: meu.email });
   const atual = reps[c.id];
   const prev = "\u{1F4DD} <b>Pr\xE9via do repert\xF3rio</b>\n<b>" + h(tituloDe(c)) + "</b> \xB7 " + h(dataCurta(c.data)) + (c.lider ? "\nL\xEDder de adora\xE7\xE3o: " + h(c.lider) : "") + "\n\n" + r.musicas.map((m, i) => i + 1 + ". " + h(m.nome) + (m.tom ? " \u2014 <b>" + h(m.tom) + "</b>" : " \u2014 <i>sem tom</i>")).join("\n") + (r.playlist ? "\n\n\u25B6\uFE0F Playlist: " + h(r.playlist) : "") + (atual && (atual.musicas || []).length ? "\n\n\u26A0\uFE0F Este culto j\xE1 tem um repert\xF3rio (" + atual.musicas.length + " m\xFAsicas). Publicar vai substituir." : "") + "\n\nA banda \xE9 avisada alguns minutos depois de publicar.";
@@ -1613,13 +1613,13 @@ async function tratarBotao(q, ctx) {
   if (acao === "cb") {
     const c = await ctx.fs.get("cultos/" + valor);
     if (!c) return aviso("Esse culto n\xE3o existe mais.", true);
-    if (!podeNoCulto(meu, c)) return aviso("S\xF3 o escalador ou o l\xEDder de adora\xE7\xE3o desse culto podem cobrar.", true);
+    if (!podeNoCulto(meu, c)) return aviso("S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem cobrar.", true);
     const r = await cobrar(ctx, c, dest, meu.nome);
     await trocarBotoes({ inline_keyboard: [[{ text: "\u{1F514} Cobran\xE7a enviada (" + r.enviados + ")", callback_data: "cb|" + c.id }]] });
     return aviso(resumo(r), true);
   }
   if (acao === "pi" || acao === "pc" || acao === "pr") {
-    if (meu.papel !== "escalador") return aviso("S\xF3 o escalador libera acessos.", true);
+    if (meu.papel !== "escalador") return aviso("S\xF3 o gestor do app libera acessos.", true);
     const p = await ctx.fs.get("pedidos/" + valor);
     if (!p) {
       await trocarBotoes(null);
@@ -1655,7 +1655,7 @@ async function tratarBotao(q, ctx) {
     }
     const c = await ctx.fs.get("cultos/" + r.cid);
     if (!c) return aviso("Esse culto n\xE3o existe mais.", true);
-    if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return aviso("S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o escalador publicam.", true);
+    if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return aviso("S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam.", true);
     const atual = await ctx.fs.get("repertorios/" + c.id);
     await ctx.fs.set("repertorios/" + c.id, {
       musicas: r.musicas,
@@ -1683,7 +1683,7 @@ var COMANDOS = [
   ["confirmar", "Confirmar presen\xE7a"],
   ["musica", "Procurar m\xFAsica no acervo"],
   ["avisos", "Hor\xE1rios e prazos"],
-  ["pendentes", "Quem n\xE3o confirmou (l\xEDder/escalador)"],
+  ["pendentes", "Quem n\xE3o confirmou (l\xEDder/gestor do app)"],
   ["ajuda", "Tudo o que o rob\xF4 faz"],
   ["parar", "Deixar de receber avisos"]
 ];

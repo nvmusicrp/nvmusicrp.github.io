@@ -269,8 +269,8 @@ export function tecladoPedido(email) {
 // ---------------------------------------------------------------------
 export function textoAjuda(papel) {
   let t = '<b>Comandos</b>\n/proximos — seus próximos cultos\n/escala — próximos cultos com a banda\n/repertorio — repertório do próximo culto\n/confirmar — confirmar presença\n/musica nome — procurar no acervo (tom)\n/avisos — horários e prazos\n/parar — deixar de receber';
-  if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Escalador e líder de adoração do culto</b>\n/aviso 06/12 noite texto — mensagem para a banda\n/lembrar 06/12 noite — lembrete com horário e repertório\n/pendentes 06/12 noite — quem não confirmou (botão Cobrar)';
-  if (papel === 'escalador') t += '\n\n<b>Só escalador</b>\n/aviso texto — mensagem para todos\n/trocar 06/12 noite Teclado Nome — muda a escala e avisa\n/rodar — verifica os avisos agora\n/backup — recebe o backup do app';
+  if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Gestor do App e líder de adoração do culto</b>\n/aviso 06/12 noite texto — mensagem para a banda\n/lembrar 06/12 noite — lembrete com horário e repertório\n/pendentes 06/12 noite — quem não confirmou (botão Cobrar)';
+  if (papel === 'escalador') t += '\n\n<b>Só gestor do app</b>\n/aviso texto — mensagem para todos\n/trocar 06/12 noite Teclado Nome — muda a escala e avisa\n/rodar — verifica os avisos agora\n/backup — recebe o backup do app';
   if (papel === 'escalador' || papel === 'integrante') t += '\n\n<b>Líder de adoração:</b> para publicar o repertório, mande aqui a lista como no WhatsApp:\n<code>Repertório domingo noite\n1. Música — D\n2. Outra música — E\nhttps://link-da-playlist</code>';
   return t;
 }
