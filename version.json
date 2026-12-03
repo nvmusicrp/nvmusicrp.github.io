@@ -1,7 +1,7 @@
 {
-  "versao": "2.10.2",
-  "data": "2026-12-02",
+  "versao": "2.10.3",
+  "data": "2026-12-03",
   "notas": [
-    "Planilhas modelo com nomes fictícios"
+    "Funções só definidas pelo gestor"
   ]
 }

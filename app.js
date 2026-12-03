@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.10.2';
+const APP_VERSION = '2.10.3';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.10.3', data:'2026-12-03', itens:['Funções das pessoas: só valem as que o gestor definiu na Gestão (nada vem automático da escala)']},
   {versao:'2.10.2', data:'2026-12-02', itens:['Planilhas modelo com nomes fictícios (privacidade da equipe)']},
   {versao:'2.10.1', data:'2026-12-02', itens:['O perfil "Escalador" agora se chama "Gestor do App" (no app e no robô do Telegram)']},
   {versao:'2.10.0', data:'2026-12-02', itens:['Gestão: para quem é Vocal, escolha o naipe (Soprano, Contralto, Tenor ou Barítono)','O naipe aparece na aba Membros: "Vocal (Tenor)"']},
@@ -521,7 +522,7 @@ function equipe(){
   return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
     return {...e, nomes:[...e.nomes], lista:cs, prox:cs.filter(x=>(x.c.data||'')>=hoje), feitos:cs.filter(x=>(x.c.data||'')<hoje),
       decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)), naipe:((nomesCfg && nomesCfg.naipes) || {})[e.k] || '',
-      funcs:(decl[e.k]||[]).length ? FUNC_EQ.filter(f=>decl[e.k].includes(f)) : Object.entries(e.func).sort((a,b)=>b[1]-a[1]).map(([f])=>f)}; })
+      funcs:FUNC_EQ.filter(f=>(decl[e.k]||[]).includes(f))}; })   // só o gestor define as funções (não vem da escala)
     .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
 const ehEu = e => e.nomes.some(isMe) || isMe(e.nome);
@@ -532,7 +533,7 @@ function viewEquipe(){
   const q = norm(eqQ);
   const lista = todos.filter(e => (eqF==='todos' || e.funcs.includes(eqF)) && (!q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q))));
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#pessoa-'+esc(e.k)+'">'+av(e.nome)
-      +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(funcsTxt(e)):'ainda não escalado')+'</div></div>'
+      +'<div><div class="t">'+esc(e.nome)+(ehEu(e)?' <span class="muted" style="font-weight:500">· você</span>':'')+'</div><div class="d">'+(e.funcs.length?esc(funcsTxt(e)):'<span class="mini">função não definida</span>')+'</div></div>'
       +'<span class="muted" aria-hidden="true">›</span></a>';
   return '<h1>Membros</h1><p class="sub">Todos que servem no ministério. Toque na pessoa para ver as escalas dela.</p>'
     +'<input id="eqq" type="search" placeholder="Buscar pessoa" value="'+esc(eqQ)+'" aria-label="Buscar pessoa">'
@@ -563,7 +564,7 @@ function viewPessoa(k){
   const mesAtual = today().slice(0,7);
   return '<a class="back" href="#equipe">← Membros</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">'+(podeFoto(e.nome)?'<button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button>':av(e.nome,'lg'))+'<h1 style="margin:0">'+esc(e.nome)+'</h1></div>'
-    +'<p class="sub">'+(e.funcs.length?esc(funcsTxt(e)):'Ainda não escalado')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
+    +'<p class="sub">'+(e.funcs.length?esc(funcsTxt(e)):'Função ainda não definida pelo gestor')+(ehEu(e)?' · é você':'')+(e.nomes.length>1?'<br><span class="mini">Na escala também como: '+esc(e.nomes.filter(n=>n!==e.nome).join(', '))+'</span>':'')+'</p>'
 
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
@@ -765,7 +766,7 @@ function viewGestao(){
   const lista = todos.filter(e => !q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q)) || (e.cad && e.cad.id.includes(q)));
   const semNome = membros.filter(m => !m.nome);
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
-    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.decl.length?esc(funcsTxt(e, e.decl)):e.funcs.length?esc(funcsTxt(e))+' <span class="mini">(pela escala)</span>':'sem função definida')+'</div></div>'
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.funcs.length?esc(funcsTxt(e)):'<span class="mini">sem função definida</span>')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
   return '<h1>Gestão</h1><p class="sub">Pessoas, acessos, importação e manutenção do app.</p>'
     +'<div class="card list">'
@@ -787,16 +788,16 @@ function viewGestaoPessoa(k){
   const e = equipe().find(x=>x.k===k);
   if(!e) return '<a class="back" href="#gestao">← Gestão</a><div class="card empty"><h1>Pessoa não encontrada</h1></div>';
   const m = e.cad, sou = !!(m && authUser && m.id === authUser.email.toLowerCase());
-  const marcadas = e.decl.length ? e.decl : e.funcs;
+  const marcadas = e.funcs;
   const chk = (name, val, on, txt, tipo) => '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="'+(tipo||'checkbox')+'" name="'+name+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
   const papelAtual = m ? m.papel : 'integrante';
   return '<a class="back" href="#gestao">← Gestão</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
-    +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">O que a pessoa faz no louvor. Aparece na aba Membros.</p>'
+    +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
     +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
     +'<div id="g-naipe"'+(marcadas.includes('Vocal')?'':' hidden')+'><label style="margin-top:14px">Naipe vocal</label><div class="chips" style="margin:0">'
       +NAIPES.map(n=>chk('g-naipe', n, e.naipe===n, n, 'radio')).join('')+chk('g-naipe', '', !e.naipe, 'Não definido', 'radio')+'</div></div>'
-    +(!e.decl.length && e.funcs.length?'<p class="sem">Marcadas pela escala. Ajuste e salve.</p>':'')+'</div>'
+    +'<p class="sem">O número ao lado mostra quantas vezes a pessoa já esteve na escala nessa função.</p></div>'
     +'<h2>Perfil no app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.10.3 — 03/12/2026
+- Funções no ministério: só as definidas pelo gestor na Gestão (`config/nomes.funcoes`). Saiu o
+  "(pela escala)" e o preenchimento automático pela escala; quem não tem função definida aparece
+  como "função não definida". A contagem de vezes na escala continua como informação no editor.
+
 ## App 2.10.2 — 02/12/2026
 - Planilhas modelo (`modelos/*.xlsx`) com nomes fictícios no lugar dos nomes reais da equipe.
 - Histórico do repositório reescrito para tirar `dados-iniciais.*` e as versões antigas das planilhas
