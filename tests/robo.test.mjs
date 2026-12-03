@@ -184,7 +184,7 @@ assert.equal(msgs(out).length, 0);
 put('pedidos/novo@x.com', { nome: 'Pessoa Nova', em: H });
 out = await cron(H + 5 * 60000);
 const ped = msgs(out).find(m => m.chat_id === 555); assert.match(ped.text, /Novo pedido/); assert.ok(ped.reply_markup);
-out = await botao(111, 'pi|novo@x.com', ped.reply_markup); assert.match(out.find(x => x.metodo === 'answerCallbackQuery').text, /Só o gestor do app/);
+out = await botao(111, 'pi|novo@x.com', ped.reply_markup); assert.match(out.find(x => x.metodo === 'answerCallbackQuery').text, /não tem permissão/);
 out = await botao(555, 'pi|novo@x.com', ped.reply_markup);
 assert.deepEqual({ ...ler('membros/novo@x.com'), em: 0 }, { nome: 'Pessoa Nova', papel: 'integrante', email: 'novo@x.com', em: 0 }); assert.ok(!banco.has('pedidos/novo@x.com'));
 assert.match(out.find(x => x.metodo === 'editMessageText').text, /liberado como <b>Integrante/);
@@ -230,7 +230,14 @@ assert.ok(!msgs(out).some(m => m.chat_id === 111), 'quem avisou que não pode n�
 await botao(111, 'c1|c2026-12-06-noite', null);
 out = await texto(555, '/pendentes 06/12 noite'); assert.match(msgs(out)[0].text, /confirmaram: Caio Mendes/);
 // /trocar
-out = await texto(111, '/trocar 09/12 Baixo Ninguém'); assert.match(msgs(out)[0].text, /Só o gestor do app/);
+out = await texto(111, '/trocar 09/12 Baixo Ninguém'); assert.match(msgs(out)[0].text, /Só quem monta a escala/);
+// permissão extra: integrante com "escala" pode trocar
+{ const antes = ler('membros/caio@exemplo.com'), cAntes = ler('cultos/c2026-12-09-quarta'), eAntes = ler('privado/telegram'); put('membros/caio@exemplo.com', { ...antes, permissoes: ['escala'] });
+  out = await texto(111, '/trocar 09/12 Baixo -'); assert.ok(!/Só quem monta/.test(msgs(out)[0].text), 'integrante com permissão de escala troca');
+  assert.equal(ler('cultos/c2026-12-09-quarta').escala.Baixo, '-');
+  put('membros/caio@exemplo.com', { ...antes, permissoes: ['musicas'] });
+  out = await texto(111, '/trocar 09/12 Baixo -'); assert.match(msgs(out)[0].text, /Só quem monta a escala/, 'outra permissão não basta');
+  put('membros/caio@exemplo.com', antes); put('cultos/c2026-12-09-quarta', cAntes); put('privado/telegram', eAntes); }
 out = await texto(555, '/trocar 09/12 Guitarra andré souza');
 let tr = msgs(out).pop(); if (process.env.VERBOSO) console.log('--- /trocar ---\n' + tr.text);
 assert.match(tr.text, /Guitarra: — → <b>André Souza/); assert.equal(ler('cultos/c2026-12-09-quarta').escala.Guitarra, 'André Souza');

@@ -48,7 +48,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
 | `config/acesso` | `{consultaAberta:bool}` | escalador |
 | `config/nomes` | `{mesmos:{slug-do-nome:'Nome principal'}, funcoes:{slug:['Guitarra',…]}, naipes:{slug:'Tenor'}, atualizado, por}` — nomes da escala que são a mesma pessoa e funções de cada um no ministério (sem precisar de cadastro); usado em Membros e Gestão | escalador |
-| `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email, apelidos?:[]}` — apelidos = outros nomes da pessoa na escala | escalador |
+| `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email, apelidos?:[], permissoes?:['escala'\|'musicas'\|'acessos'\|'avisos']}` — apelidos = outros nomes da pessoa na escala; permissoes = extras de um integrante (gestor tem todas; `pode(x)` no app, `perm(x)` nas regras, `N.temPerm` no robô) | escalador (ou "acessos", sem mexer em gestores nem permissões) |
 | `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
 | `meta/app` | `{schema, versaoApp}` | escalador |
 | `config/telegram` | `{bot, nome}` — nome do robô; o app só mostra "Conectar Telegram" quando existe | robô |

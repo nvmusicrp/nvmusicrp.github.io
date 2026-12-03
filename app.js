@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.12.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.12.0', data:'2026-12-03', itens:['Permissões no app: o gestor pode dar a um integrante uma ou mais permissões extras: montar a escala, gerenciar músicas, gerenciar acessos e editar avisos','O robô do Telegram respeita as mesmas permissões']},
   {versao:'2.11.0', data:'2026-12-03', itens:['Gestão separada em "Funções no culto" e "Permissões no app"','Funções no culto: escolha a função e marque várias pessoas de uma vez (com naipe para Vocal)']},
   {versao:'2.10.3', data:'2026-12-03', itens:['Funções das pessoas: só valem as que o gestor definiu na Gestão (nada vem automático da escala)']},
   {versao:'2.10.2', data:'2026-12-02', itens:['Planilhas modelo com nomes fictícios (privacidade da equipe)']},
@@ -313,7 +314,7 @@ function cultoRow(c){
 
 /* ---------- Telas ---------- */
 function viewAgenda(){
-  if(!cultos.length) return '<div class="card empty"><h1>Nenhum culto na agenda</h1><p class="muted">'+(isAdmin?'Comece montando a escala do mês.':'Assim que a escala for publicada, ela aparece aqui.')+'</p>'+(isAdmin?'<div class="btns" style="justify-content:center"><a class="btn pri" href="#mes">Montar escala</a></div>':'')+'</div>';
+  if(!cultos.length) return '<div class="card empty"><h1>Nenhum culto na agenda</h1><p class="muted">'+(pode('escala')?'Comece montando a escala do mês.':'Assim que a escala for publicada, ela aparece aqui.')+'</p>'+(pode('escala')?'<div class="btns" style="justify-content:center"><a class="btn pri" href="#mes">Montar escala</a></div>':'')+'</div>';
   const t = today();
   let prox = sorted().filter(c=>(c.data||'9') >= t);
   if(soMeus) prox = prox.filter(c=>papelDe(c).length);
@@ -350,7 +351,7 @@ function viewCulto(id){
     +(minhaAus&&!meus.length&&canMember&&futuro?'<div class="card" style="margin-bottom:14px"><p style="margin:0">Você avisou que <b>não pode</b> neste culto ('+esc((minhaAus.funcoes||[]).join(', '))+'). A função ficou vaga.</p><div class="btns"><button class="btn pri" data-voltar="'+esc(c.id)+'" data-nome="'+esc(minhaAus.nome)+'">'+(delArm==='v|'+c.id?'Toque de novo para voltar':'Mudei de ideia, consigo ir')+'</button></div></div>':'')
     +(meus.length&&canMember&&futuro?'<div class="btns">'+(confirmado(c.id,meus[0])?'<button class="btn" data-conf="0">✓ Presença confirmada · desfazer</button><button class="btn" data-conf="n">Não vou poder</button>':naoPode(c.id,meus[0])?'<button class="btn" data-conf="0">✗ Avisei que não posso · desfazer</button><button class="btn pri" data-conf="1">Vou poder, confirmar</button>':'<button class="btn pri" data-conf="1">Confirmar minha presença</button><button class="btn" data-conf="n">Não posso</button>')+'</div>':'')
     +(!eu?'<p class="sem">Toque no seu perfil, no topo, e escolha seu nome para ver seu lugar destacado e confirmar presença.</p>':'')
-    +'<div class="btns">'+(isAdmin?'<a class="btn" href="#escala-'+esc(c.id)+'">Editar escala</a>':'')+'<button class="btn" data-copy="esc">Copiar escala</button></div></div>'
+    +'<div class="btns">'+(pode('escala')?'<a class="btn" href="#escala-'+esc(c.id)+'">Editar escala</a>':'')+'<button class="btn" data-copy="esc">Copiar escala</button></div></div>'
     +'<h2>Repertório</h2><div class="card">'
     +(n?songRows(c,true):'<p class="muted" style="margin:0">'+(futuro?'Ainda não publicado. Prazo do líder: <b>'+esc(cap(fmtLong(prazo(c))))+'</b>.':'Nenhum repertório registrado para este culto.')+'</p>'+(atras?'<p class="warnbox">O prazo já passou.</p>':''))
     +(n?'<p class="sem">Use − e + para ver o tom transposto só no seu aparelho.</p>':'')
@@ -363,15 +364,15 @@ function viewCulto(id){
 /* ---------- Avisar pelo Telegram (escalador ou líder do culto) ---------- */
 const NOTIF = [['escala','📣 Escala'],['repertorio','🎵 Repertório'],['lembrete','⏰ Lembrete'],['cobrar','🔔 Cobrar confirmação']];
 // Repertório: o escalador ou o líder de adoração do culto (as regras do banco exigem o mesmo)
-function podeRep(c){ return !!(isAdmin || (canMember && c && c.lider && isMe(c.lider))); }
-function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (isAdmin || (canMember && c && c.lider && membro && isMe(c.lider)))); }
+function podeRep(c){ return !!(pode('escala') || (canMember && c && c.lider && isMe(c.lider))); }
+function podeAvisar(c){ return !!(tgCfg && tgCfg.bot && authUser && (pode('escala') || (canMember && c && c.lider && membro && isMe(c.lider)))); }
 function botaoNotif(tipo, rotulo, cid, extra){
   const k = tipo+'|'+cid, armado = delArm === 'n:'+k;
   return '<button class="btn'+(extra||'')+'" data-notif="'+tipo+'" data-cid="'+esc(cid)+'"'+(notifEnviando===k?' disabled':'')+'>'+(notifEnviando===k?'Enviando…':armado?'Toque de novo para enviar':rotulo)+'</button>';
 }
 function cardNotificar(c, n, futuro){
   if(!futuro || !podeAvisar(c)) return '';
-  return '<h2>Avisar pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para quem está nesta escala e ligou o Telegram'+(isAdmin?'':' (você é o líder de adoração deste culto)')+'. Toque duas vezes para enviar.</p>'
+  return '<h2>Avisar pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para quem está nesta escala e ligou o Telegram'+(pode('escala')?'':' (você é o líder de adoração deste culto)')+'. Toque duas vezes para enviar.</p>'
     +'<div class="btns">'+NOTIF.filter(([t])=>t!=='repertorio'||n).map(([t,l])=>botaoNotif(t,l,c.id)).join('')+'</div>'
     +'<label for="notiftxt" style="margin-top:14px">Mensagem para a banda</label><textarea id="notiftxt" data-ntk="'+esc(c.id)+'" rows="3" placeholder="Ex.: chegar 30 min antes para ensaiar a música nova">'+esc(notifTxt[c.id]||'')+'</textarea>'
     +'<div class="btns">'+botaoNotif('mensagem','Enviar mensagem',c.id,' pri')+'</div></div>';
@@ -434,11 +435,11 @@ function viewEscalaEdit(){
 function viewMes(){
   const doMes = sorted().filter(c=>(c.data||'').startsWith(mesSel));
   const fill = c => POS.filter(p=>!isVago((c.escala||{})[p])).length + (c.lider?1:0);
-  return '<h1>Escala do mês</h1><p class="sub">'+(isAdmin?'Monte aqui a escala; cada culto aparece na agenda de todos na hora.':'Consulte quem está escalado em cada culto.')+'</p>'
+  return '<h1>Escala do mês</h1><p class="sub">'+(pode('escala')?'Monte aqui a escala; cada culto aparece na agenda de todos na hora.':'Consulte quem está escalado em cada culto.')+'</p>'
     +'<div class="card"><label for="ms" style="margin-top:0">Mês</label><input id="ms" type="month" value="'+esc(mesSel)+'">'
-    +(isAdmin?'<div class="btns"><button class="btn pri" id="gerar">Criar domingos e quartas do mês</button><a class="btn" href="#escala-novo">+ Culto ou evento</a><a class="btn" href="#importar-escala">Importar PDF ou planilha</a></div>':'')+'</div>'
+    +(pode('escala')?'<div class="btns"><button class="btn pri" id="gerar">Criar domingos e quartas do mês</button><a class="btn" href="#escala-novo">+ Culto ou evento</a><a class="btn" href="#importar-escala">Importar PDF ou planilha</a></div>':'')+'</div>'
     +'<h2>'+esc(mesNome(mesSel))+' · '+doMes.length+' cultos</h2>'
-    +(doMes.length?'<div class="card list">'+doMes.map(c=>'<a class="row" href="#'+(isAdmin?'escala-':'ver-')+esc(c.id)+'">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(c.lider?'Líder: '+c.lider:'Líder a definir')+'</div></div><span class="pill'+(fill(c)<4?' pend':'')+'">'+fill(c)+' nomes</span></a>').join('')+'</div>'
+    +(doMes.length?'<div class="card list">'+doMes.map(c=>'<a class="row" href="#'+(pode('escala')?'escala-':'ver-')+esc(c.id)+'">'+dateBox(c)+'<div><div class="t">'+esc(titleOf(c))+'</div><div class="d">'+esc(c.lider?'Líder: '+c.lider:'Líder a definir')+'</div></div><span class="pill'+(fill(c)<4?' pend':'')+'">'+fill(c)+' nomes</span></a>').join('')+'</div>'
       +'<div class="btns"><button class="btn" id="copymes">Copiar escala do mês (texto)</button></div>'
       :'<div class="card empty"><p class="muted">Nenhum culto neste mês ainda.</p></div>');
 }
@@ -570,7 +571,7 @@ function viewPessoa(k){
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
     +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f==='Vocal'&&e.naipe?'Vocal ('+e.naipe+')':f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
-    +(e.func['Líder de adoração']||isAdmin?'<div class="btns">'+(e.func['Líder de adoração']?'<a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a>':'')+(isAdmin?'<a class="btn" href="#gestao-'+esc(e.k)+'">Editar funções e acesso</a>':'')+'</div>':'')
+    +(e.func['Líder de adoração']||pode('acessos')?'<div class="btns">'+(e.func['Líder de adoração']?'<a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a>':'')+(pode('acessos')?'<a class="btn" href="#gestao-'+esc(e.k)+'">Editar funções e acesso</a>':'')+'</div>':'')
     +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')
     +(ultimos.length?'<h2>Últimos cultos</h2><div class="card list">'+ultimos.map(linha).join('')+'</div>':'');
 }
@@ -595,12 +596,12 @@ function acSearch(q, f){
 }
 function acRows(){
   const l = acSearch(acQ, {cat:acCat, and:acAnd, lid:acLid}), hist = library('');
-  if(!acervo.length) return '<p class="muted" style="padding:16px;margin:0">O acervo ainda está vazio.'+(isAdmin?' Importe a planilha abaixo ou adicione músicas uma a uma.':'')+'</p>';
+  if(!acervo.length) return '<p class="muted" style="padding:16px;margin:0">O acervo ainda está vazio.'+(pode('musicas')?' Importe a planilha abaixo ou adicione músicas uma a uma.':'')+'</p>';
   if(!l.length) return '<p class="muted" style="padding:16px;margin:0">Nenhuma música encontrada.</p>';
   return l.slice(0,150).map(m=>{ const h = hist.find(x=>norm(x.nome)===norm(m.nome)) || hist.find(x=>base(x.nome)===base(m.nome));
     return '<div class="lsong"><div><div class="sname">'+esc(m.nome)+'</div><div class="mini">'+[m.artista, m.categoria, m.andamento, m.idade, m.tema&&m.tema!==m.categoria?'tema '+m.tema:''].filter(Boolean).map(esc).join(' · ')+'</div>'
       +(lidList(m).length||h?'<div class="mini">'+(lidList(m).length?'Ministram: '+esc(lidTxt(m)):'')+(h?(lidList(m).length?' · ':'')+'tocada '+h.vezes+'× no app'+(h.tom?' (mais em <b>'+esc(h.tom)+'</b>)':''):'')+'</div>':'')
-      +'<div class="links"><a href="'+esc(safeUrl(m.link)||ytSearch(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Ouvir</a><a href="'+esc(safeUrl(m.cifra)||cifra(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Cifra</a>'+(isAdmin?'<a href="#musica-'+esc(m.id)+'">Editar</a>':'')+'</div>'
+      +'<div class="links"><a href="'+esc(safeUrl(m.link)||ytSearch(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Ouvir</a><a href="'+esc(safeUrl(m.cifra)||cifra(m.nome+' '+(m.artista||'')))+'" target="_blank" rel="noopener">Cifra</a>'+(pode('musicas')?'<a href="#musica-'+esc(m.id)+'">Editar</a>':'')+'</div>'
       +(m.obs?'<div class="mini">'+esc(m.obs)+'</div>':'')+'</div><div class="tons">'+(m.tom?'<span class="ton" title="'+esc(keyName(m.tom))+'">'+esc(m.tom)+'</span>':'')+'</div></div>'; }).join('')
     + (l.length>150?'<p class="muted" style="padding:12px 16px;margin:0">Mostrando 150 de '+l.length+'. Refine a busca.</p>':'');
 }
@@ -621,8 +622,8 @@ function viewAcervo(){
   const chipRow = (lbl, attr, cur, vals) => vals.length ? '<div class="chips" style="align-items:center"><span class="muted" style="font-size:13px;font-weight:600;width:84px">'+lbl+'</span><button class="chip'+(cur?'':' on')+'" data-'+attr+'="">Todas</button>'+vals.map(v=>'<button class="chip'+(cur===v?' on':'')+'" data-'+attr+'="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>' : '';
   const NOMES = Object.fromEntries(ACF);
   return '<h1>Músicas</h1><p class="sub">Acervo da igreja: '+(acervoEstado==='carregando'&&!acervo.length?'carregando…':acervo.length+' músicas para consultar e usar na montagem dos repertórios.')
-    +(!isAdmin&&mode==='firebase'?' <button class="lnk" id="acatualizar" style="border:0;background:none;padding:0;cursor:pointer">Atualizar lista</button>':'')+'</p>'
-    +(isAdmin?'<div class="btns" style="margin:0 0 14px"><a class="btn pri" href="#musica-nova">+ Adicionar música</a><a class="btn" href="#importar-musicas">Importar planilha</a></div>':'')
+    +(!pode('musicas')&&mode==='firebase'?' <button class="lnk" id="acatualizar" style="border:0;background:none;padding:0;cursor:pointer">Atualizar lista</button>':'')+'</p>'
+    +(pode('musicas')?'<div class="btns" style="margin:0 0 14px"><a class="btn pri" href="#musica-nova">+ Adicionar música</a><a class="btn" href="#importar-musicas">Importar planilha</a></div>':'')
     +'<input id="acq" type="search" placeholder="Buscar por música, artista ou categoria" value="'+esc(acQ)+'" aria-label="Buscar no acervo">'
     +chipRow('Classe','accat',acCat,cats)+chipRow('Andamento','acand',acAnd,ands)+chipRow('Ministrada por','aclid',acLid,lids)
     +'<div class="card list" id="acbox" style="margin-top:12px">'+acRows()+'</div>';
@@ -665,8 +666,8 @@ function viewAvisos(){
   const has = CFGF.some(([k])=>(cf[k]||[]).length);
   return '<h1>Avisos</h1><p class="sub">Combinados do ministério, sempre à mão.</p>'
     +(has?CFGF.filter(([k])=>(cf[k]||[]).length).map(([k,l])=>'<h2>'+esc(l)+'</h2><div class="card"><ul class="avisos">'+cf[k].map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join(''):'<div class="card empty"><p class="muted">Nenhum aviso cadastrado.</p></div>')
-    +(isAdmin?'<div class="btns"><button class="btn" id="cfged">Editar avisos</button></div>':'')
-    +(isAdmin&&tgCfg&&tgCfg.bot&&authUser?'<h2>Comunicado pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para todos que ligaram o Telegram ('+tgLig.length+' hoje). Toque duas vezes para enviar.</p><label for="notiftxt" style="margin-top:0">Mensagem</label><textarea id="notiftxt" data-ntk="todos" rows="3" placeholder="Ex.: reunião geral do ministério no sábado às 15h">'+esc(notifTxt.todos||'')+'</textarea><div class="btns">'+botaoNotif('mensagem','Enviar para todos','todos',' pri')+'</div></div>':'')
+    +(pode('avisos')?'<div class="btns"><button class="btn" id="cfged">Editar avisos</button></div>':'')
+    +(pode('avisos')&&tgCfg&&tgCfg.bot&&authUser?'<h2>Comunicado pelo Telegram</h2><div class="card"><p class="mini" style="margin-top:0">Vai para todos que ligaram o Telegram ('+tgLig.length+' hoje). Toque duas vezes para enviar.</p><label for="notiftxt" style="margin-top:0">Mensagem</label><textarea id="notiftxt" data-ntk="todos" rows="3" placeholder="Ex.: reunião geral do ministério no sábado às 15h">'+esc(notifTxt.todos||'')+'</textarea><div class="btns">'+botaoNotif('mensagem','Enviar para todos','todos',' pri')+'</div></div>':'')
     +'<h2>Quem pode fazer o quê</h2><div class="card" style="padding:6px 14px"><table><tbody>'
     +'<tr><td><b>Gestor do App</b></td><td>Monta e altera a escala, importa arquivos, cuida das músicas, dos avisos e de quem tem acesso</td></tr>'
     +'<tr><td><b>Integrante</b></td><td>Confirma presença e publica o repertório quando for líder</td></tr>'
@@ -683,6 +684,15 @@ const ICO = {
 ICO.tg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.7 1.6 1.8 5.6c.2.7 1.1.9 1.6.4l2.7-2.5 4.8 3.5c.6.4 1.4.1 1.6-.6l3.2-15.3c.2-.9-.7-1.6-1.7-1.3Z"/><path d="m7.5 14.2 9.8-7.1-7.3 8.4"/></svg>';
 const icoBox = k => '<span class="avt" style="background:var(--accsoft);color:var(--acc)">'+ICO[k]+'</span>';
 const PAPEIS = {escalador:'Gestor do App', integrante:'Integrante', consulta:'Consulta'};
+// Permissões extras que o Gestor do App pode dar a um Integrante (o Gestor do App já tem todas)
+const PERMS = {escala:'Montar a escala', musicas:'Gerenciar músicas', acessos:'Gerenciar acessos', avisos:'Editar avisos'};
+const DESC_PERM = {escala:'Criar e editar cultos, importar a escala, editar qualquer repertório e avisar a banda',
+  musicas:'Adicionar, editar e importar músicas do acervo',
+  acessos:'Aprovar pedidos, perfis Integrante e Consulta, funções no culto e fotos',
+  avisos:'Editar a tela Avisos e mandar comunicados para todos'};
+const permsDe = m => !m ? [] : m.papel === 'escalador' ? Object.keys(PERMS) : m.papel === 'integrante' ? (m.permissoes||[]).filter(x=>PERMS[x]) : [];
+function pode(x){ return isAdmin || (canMember && permsDe(membro).includes(x)); }
+function podeGestao(){ return isAdmin || Object.keys(PERMS).some(pode); }
 function viewLogin(){
   const nome = CFG.nomeMinisterio || 'NV Music Jacarepaguá';
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
@@ -700,7 +710,7 @@ function viewPendente(){
     +'<div class="btns" style="justify-content:center"><button class="btn" id="sair">Sair</button></div></div>';
 }
 /* ---------- Fotos de perfil ---------- */
-function podeFoto(nome){ return !!nome && (isAdmin || (canMember && membro && norm(membro.nome) === norm(nome))); }
+function podeFoto(nome){ return !!nome && (pode('acessos') || (canMember && membro && norm(membro.nome) === norm(nome))); }
 function botoesFoto(nome){
   const tem = !!fotos[slug(nome)];
   return '<button class="btn" data-foto="'+esc(nome)+'">📷 '+(tem?'Trocar foto':'Adicionar foto')+'</button>'
@@ -768,7 +778,7 @@ function viewGestao(){
   const semNome = membros.filter(m => !m.nome);
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
     +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.cad?esc(e.cad.id)+(tgLig.includes(e.cad.id)?' · Telegram ✓':''):'<span class="mini">sem acesso ao app</span>')+'</div></div>'
-    +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
+    +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?(PAPEIS[e.cad.papel]||e.cad.papel)+(e.cad.papel==='integrante'&&permsDe(e.cad).length?' +'+permsDe(e.cad).length:''):'Sem acesso')+'</span></a>';
   const qtd = e => e.func[gsFunc] || 0;
   const linhaF = e => '<label class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;cursor:pointer"><input type="checkbox" name="gs-pess" value="'+esc(e.k)+'"'+(e.funcs.includes(gsFunc)?' checked':'')+' style="width:22px;min-height:22px;margin:0">'+av(e.nome)
     +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(qtd(e)?qtd(e)+'× na escala':'<span class="mini">0× na escala</span>')+'</div></div>'
@@ -786,10 +796,10 @@ function viewGestao(){
     +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +'@@RESTO@@';
   return '<h1>Gestão</h1><p class="sub">Funções no culto, permissões no app, importação e manutenção.</p>'
-    +'<div class="card list">'
-      +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
-      +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a></div>'
-    +'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button></div>'
+    +(pode('escala')||pode('musicas')||isAdmin?'<div class="card list">'
+      +(pode('escala')||pode('musicas')?'<a class="row" href="#importar-'+(pode('escala')?'escala':'musicas')+'">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">'+(isAdmin?'Escala, músicas, carga inicial e backup':[pode('escala')?'Escala':'',pode('musicas')?'Músicas':''].filter(Boolean).join(' e '))+'</div></div><span class="pill">›</span></a>':'')
+      +(isAdmin?'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a>':'')+'</div>':'')
+    +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button></div>'
     +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
     +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><p class="muted" style="margin-top:0">Para quem ainda não aparece na escala. Quem já aparece: toque no nome na lista acima.</p><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
@@ -797,7 +807,7 @@ function viewGestao(){
     +'<label for="mb-apelidos">Outros nomes na escala (opcional)</label><input id="mb-apelidos" placeholder="Ex.: Mari, Maria S. — separe por vírgula">'
     +'<label>Perfil no app</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
     +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
-    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>'));
+    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>')));
 }
 function viewGestaoPessoa(k){
   const e = equipe().find(x=>x.k===k);
@@ -816,8 +826,12 @@ function viewGestaoPessoa(k){
     +'<h2>Permissões no app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
-    +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+(sou&&p!=='escalador'?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
+    +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+((sou&&p!=='escalador')||(!isAdmin&&(p==='escalador'||papelAtual==='escalador'))?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
     +(sou?'<p class="sem">Você não pode tirar o seu próprio perfil de gestor do app.</p>':'')
+    +(!isAdmin&&papelAtual==='escalador'?'<p class="sem">Só um gestor do app muda o perfil de outro gestor.</p>':'')
+    +'<div id="g-perms"'+(papelAtual==='integrante'?'':' hidden')+'><label style="margin-top:14px">Permissões extras do integrante</label><p class="mini" style="margin:0 0 8px">Marque quantas quiser. O gestor do app já tem todas.</p><div style="display:grid;gap:8px">'
+      +Object.keys(PERMS).map(x=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="checkbox" name="g-perm" value="'+x+'"'+(m&&(m.permissoes||[]).includes(x)?' checked':'')+(isAdmin?'':' disabled')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+esc(PERMS[x])+'</b><br><span class="mini">'+esc(DESC_PERM[x])+'</span></span></label>').join('')
+      +'</div>'+(isAdmin?'':'<p class="sem">Só o gestor do app dá permissões extras.</p>')+'</div>'
     +'<label for="g-apelidos">Outros nomes na escala (opcional)</label><input id="g-apelidos" value="'+esc(m?(m.apelidos||[]).join(', '):'')+'" placeholder="Separe por vírgula"></div>'
     +'<div class="btns"><button class="btn pri" data-gsalvar="'+esc(e.k)+'">Salvar</button>'
     +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
@@ -879,7 +893,7 @@ function prepararReps(lista){
 function viewImportar(aba){
   const d = imp.dados;
   const cab = '<a class="back" href="#gestao">← Gestão</a><h1>Importar dados</h1><p class="sub">Envie o arquivo como vocês já fazem hoje; o app mostra uma prévia antes de gravar.</p>'
-    +'<div class="chips" style="margin:0 0 16px">'+ABAS_IMP.map(([k,l])=>'<a class="chip'+(aba===k?' on':'')+'" href="#importar-'+k+'" style="text-decoration:none;display:inline-flex;align-items:center">'+l+'</a>').join('')+'</div>';
+    +'<div class="chips" style="margin:0 0 16px">'+ABAS_IMP.filter(([k])=>k==='escala'||k==='legado'?pode('escala'):k==='musicas'?pode('musicas'):isAdmin).map(([k,l])=>'<a class="chip'+(aba===k?' on':'')+'" href="#importar-'+k+'" style="text-decoration:none;display:inline-flex;align-items:center">'+l+'</a>').join('')+'</div>';
   const arquivo = (aceita, dica) => '<label class="btn pri" style="cursor:pointer"><input type="file" id="impfile" accept="'+aceita+'" hidden>Escolher arquivo</label><span class="muted" style="font-size:14px;align-self:center">'+esc(imp.arquivo||dica)+'</span>';
   const erro = imp.erro ? '<p class="warnbox">'+esc(imp.erro)+'</p>' : '';
   let corpo = '';
@@ -1052,7 +1066,7 @@ function renderTela(){
   const r = route();
   const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
-  const tg = $('#tabs a[data-t=gestao]'); if(tg) tg.hidden = !isAdmin;
+  const tg = $('#tabs a[data-t=gestao]'); if(tg) tg.hidden = !podeGestao();
   document.body.classList.toggle('semabas', fase !== 'app');
   const eb = $('#eubtn'); if(eu){ eb.innerHTML = av(eu,'sm'); eb.classList.add('ic'); eb.setAttribute('aria-label','Você: '+eu); } else { eb.innerHTML = ICO.users; eb.classList.add('ic'); eb.setAttribute('aria-label','Minha conta'); }
   $('#igreja').textContent = (config && config.igreja) || 'Ministério de Música';
@@ -1060,18 +1074,21 @@ function renderTela(){
   if(fase === 'login'){ app.innerHTML = viewLogin(); return; }
   if(fase === 'pendente'){ app.innerHTML = viewPendente(); return; }
   if(loaded && precisaHist(r) && hist.estado === 'nao') carregarHistorico();
-  if(loaded && !isAdmin && acervoEstado === 'nao' && (r==='musicas' || r.startsWith('musica-') || r.startsWith('rep-') || r.startsWith('ver-'))) carregarAcervo();
+  if(loaded && !pode('musicas') && acervoEstado === 'nao' && (r==='musicas' || r.startsWith('musica-') || r.startsWith('rep-') || r.startsWith('ver-'))) carregarAcervo();
   if(!loaded){ app.innerHTML = '<p class="muted">'+(slow?'Os dados ainda não chegaram. Verifique a conexão; a página continua tentando.':'Carregando…')+'</p>'; return; }
   let h;
-  if((r === 'membros' || r === 'gestao' || r.startsWith('gestao-') || r.startsWith('importar-') || r === 'sistema') && !isAdmin){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Área de quem monta a escala.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
+  const permRota = r === 'membros' || r === 'gestao' ? podeGestao() : r.startsWith('gestao-') ? pode('acessos')
+    : r === 'importar-escala' || r === 'importar-legado' ? pode('escala') : r === 'importar-musicas' ? pode('musicas')
+    : r.startsWith('importar-') || r === 'sistema' ? isAdmin : true;
+  if(!permRota){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Seu perfil não tem acesso a esta área. Fale com o gestor do app.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
   if(r === 'membros' || r === 'gestao'){ app.innerHTML = viewGestao(); return; }
   if(r.startsWith('gestao-')){ app.innerHTML = viewGestaoPessoa(r.slice(7)); return; }
   if(r.startsWith('importar-')){ app.innerHTML = viewImportar(imp.aba); return; }
   if(r.startsWith('musica-')){
-    app.innerHTML = !isAdmin ? '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Só quem administra o acervo pode alterá-lo.</p></div>' : mdraft ? viewMusicaEdit() : '<div class="card empty"><p class="muted">Música não encontrada.</p></div>'; return;
+    app.innerHTML = !pode('musicas') ? '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Só quem administra o acervo pode alterá-lo.</p></div>' : mdraft ? viewMusicaEdit() : '<div class="card empty"><p class="muted">Música não encontrada.</p></div>'; return;
   }
   if(r.startsWith('rep-') || r.startsWith('escala-')){
-    const ok = r.startsWith('rep-') ? podeRep(cultos.find(x=>x.id===r.slice(4))) : isAdmin;
+    const ok = r.startsWith('rep-') ? podeRep(cultos.find(x=>x.id===r.slice(4))) : pode('escala');
     if(!ok) h = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">'+(r.startsWith('rep-')?'Só o gestor do app e o líder de adoração deste culto publicam o repertório.':'Só quem monta a escala pode alterá-la.')+'</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>';
     else if(r.startsWith('rep-') && draft) h = viewRep();
     else if(r.startsWith('escala-') && edraft) h = viewEscalaEdit();
@@ -1124,14 +1141,14 @@ app.addEventListener('click', async e=>{
   if(b.dataset.meus){ soMeus = b.dataset.meus === '1'; render(); return; }
   if(b.dataset.ldano){ ldAno = b.dataset.ldano; render(); return; }
   if(b.dataset.eqf){ eqF = b.dataset.eqf; render(); return; }
-  if(b.dataset.juntar && isAdmin){ const todos = equipe(), e = todos.find(x=>x.k===b.dataset.juntar), o = todos.find(x=>x.k===($('#juntar-sel')||{}).value);
+  if(b.dataset.juntar && pode('acessos')){ const todos = equipe(), e = todos.find(x=>x.k===b.dataset.juntar), o = todos.find(x=>x.k===($('#juntar-sel')||{}).value);
     if(!e || !o){ toast('Escolha o outro nome'); return; }
     const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})};
     for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
-  if(b.dataset.gsfsalvar && isAdmin){
+  if(b.dataset.gsfsalvar && pode('acessos')){
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};
     for(const x of app.querySelectorAll('input[name=gs-pess]')){
       const k = x.value, atual = (funcoes[k]||[]).filter(f=>f!==gsFunc);
@@ -1142,7 +1159,7 @@ app.addEventListener('click', async e=>{
     }
     b.disabled = true; const ok = await guarded(()=>salvarNomesCfg({funcoes, naipes})); b.disabled = false;
     if(ok) toast(gsFunc+': salvo'); return; }
-  if(b.dataset.gsalvar && isAdmin){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
+  if(b.dataset.gsalvar && pode('acessos')){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
     const funcs = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
     const naipe = funcs.includes('Vocal') ? ((app.querySelector('input[name=g-naipe]:checked')||{}).value || '') : '';
     const papelN = (app.querySelector('input[name=g-papel]:checked')||{}).value || 'integrante';
@@ -1151,9 +1168,11 @@ app.addEventListener('click', async e=>{
     if(!m && emailN && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailN)){ toast('E-mail inválido'); return; }
     if(!m && emailN && membros.some(x=>x.id===emailN)){ toast('Esse e-mail já tem cadastro com outro nome'); return; }
     if(m && authUser && m.id===authUser.email.toLowerCase() && papelN!=='escalador'){ toast('Você não pode tirar seu próprio perfil de gestor do app'); return; }
+    if(!isAdmin && (papelN==='escalador' || (m && m.papel==='escalador'))){ toast('Só um gestor do app mexe no perfil de gestor'); return; }
+    const permissoes = !isAdmin ? ((m&&m.permissoes)||[]) : papelN!=='integrante' ? [] : [...app.querySelectorAll('input[name=g-perm]:checked')].map(x=>x.value);   // só o gestor muda permissões (as regras do banco exigem)
     const lote = [];
-    if(m){ const {id, ...x} = m; lote.push({path:'membros/'+id, data:{...x, papel:papelN, apelidos}}); }
-    else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
+    if(m){ const {id, ...x} = m; lote.push({path:'membros/'+id, data:{...x, papel:papelN, apelidos, permissoes}}); }
+    else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, permissoes, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
     b.disabled = true;
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; if(funcs.length) funcoes[e.k] = funcs; else delete funcoes[e.k];
     const naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; if(naipe) naipes[e.k] = naipe; else delete naipes[e.k];
@@ -1161,7 +1180,7 @@ app.addEventListener('click', async e=>{
     b.disabled = false;
     if(ok) toast(!m && emailN ? 'Acesso liberado para '+e.nome : !m ? 'Funções salvas (sem acesso ao app)' : 'Salvo');
     return; }
-  if(b.dataset.separar && isAdmin){ const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})}; delete mesmos[slug(b.dataset.separar)];
+  if(b.dataset.separar && pode('acessos')){ const mesmos = {...((nomesCfg && nomesCfg.mesmos) || {})}; delete mesmos[slug(b.dataset.separar)];
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Separado'); return; }
   if(b.id === 'copylider'){ const l = lideres().find(x=>x.k===r.slice(6)); if(l) copy(l.cultos.filter(c=>nMus(c)&&(ldAno==='tudo'||(c.data||'').startsWith(ldAno))).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(zapRep).join('\n\n———\n\n')); return; }
   if(b.dataset.ano){ anoSel = b.dataset.ano; render(); return; }
@@ -1235,7 +1254,7 @@ app.addEventListener('click', async e=>{
   if(b.dataset.aprovar){ const id = b.dataset.aprovar, p = pedidos.find(x=>x.id===id) || {}; b.disabled = true;
     await guarded(()=>gravarLote([{path:'membros/'+id, data:{nome:p.nome||'', papel:b.dataset.papelnovo, email:id, em:Date.now()}}, {path:'pedidos/'+id, apagar:true}]), 'Acesso liberado'); return; }
   if(b.dataset.recusar){ await guarded(()=>db.doc('pedidos/'+b.dataset.recusar).delete(), 'Pedido recusado'); return; }
-  if(b.dataset.rmembro){ const id = b.dataset.rmembro; if(delArm !== 'm:'+id){ delArm = 'm:'+id; render(); toast('Toque de novo para remover'); return; } delArm = null; await guarded(()=>db.doc('membros/'+id).delete(), 'Removido'); return; }
+  if(b.dataset.rmembro){ const id = b.dataset.rmembro; if(!isAdmin && (membros.find(x=>x.id===id)||{}).papel==='escalador'){ toast('Só um gestor do app tira o acesso de outro gestor'); return; } if(delArm !== 'm:'+id){ delArm = 'm:'+id; render(); toast('Toque de novo para remover'); return; } delArm = null; await guarded(()=>db.doc('membros/'+id).delete(), 'Removido'); return; }
   if(b.dataset.accat !== undefined){ acCat = b.dataset.accat; render(); return; }
   if(b.dataset.acand !== undefined){ acAnd = b.dataset.acand; render(); return; }
   if(b.dataset.aclid !== undefined){ acLid = b.dataset.aclid; render(); return; }
@@ -1276,6 +1295,7 @@ app.addEventListener('input', e=>{
 });
 app.addEventListener('change', async e=>{
   const t = e.target;
+  if(t.name === 'g-papel'){ const g = $('#g-perms'); if(g) g.hidden = t.value !== 'integrante'; return; }
   if(t.id === 'gs-func'){ gsFunc = t.value; render(); return; }
   if(t.name === 'gs-naipe' && t.value){ const c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(t.dataset.k)+'"]'); if(c) c.checked = true; return; }
   if(t.name === 'g-func' && t.value === 'Vocal'){ const n = $('#g-naipe'); if(n) n.hidden = !t.checked; return; }
@@ -1358,7 +1378,7 @@ function assinar(){
   const re = () => { if(loaded && !editing()) render(); };
   on(db.collection('confirmacoes').where('em','>=',corteMs()), s=>{ fRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); re(); }, 'confirmacoes');
   on(db.collection('fotos'), s=>{ const f = {}; s.docs.forEach(d=>{ const x = d.data(); if(x && x.img) f[d.id] = x.img; }); fotos = f; re(); }, 'fotos');
-  if(isAdmin) on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; re(); }, 'acervo');   // quem edita o acervo vê ao vivo
+  if(pode('musicas')) on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; re(); }, 'acervo');   // quem edita o acervo vê ao vivo
 
   on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
   on(db.doc('config/nomes'), s=>{ nomesCfg = s.exists ? s.data() : null; re(); }, 'config/nomes');
@@ -1366,7 +1386,7 @@ function assinar(){
     if(!s.exists && isAdmin){ meta = {schema:SCHEMA_VERSION}; db.doc('meta/app').set({schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}).catch(()=>{}); }
     else meta = s.exists ? s.data() : {schema:SCHEMA_VERSION};
     re(); }, 'meta');
-  if(isAdmin){
+  if(pode('acessos')){
     on(db.collection('membros'), s=>{ membros = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'membros');
     on(db.collection('pedidos'), s=>{ pedidos = s.docs.map(d=>({id:d.id, ...d.data()})); re(); }, 'pedidos');
     on(db.doc('config/acesso'), s=>{ acessoCfg = s.exists ? s.data() : null; re(); }, 'acesso');

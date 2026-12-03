@@ -9,7 +9,7 @@ export const POSICOES = ['Líder de adoração', ...N.POS];
 const enviar = (ctx, chatId, texto, teclado) => ctx.tg('sendMessage', { chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true, ...(teclado ? { reply_markup: teclado } : {}) });
 
 /** Quem pode disparar avisos de um culto: escalador, ou o líder daquele culto. */
-export const podeNoCulto = (pessoa, c) => !!pessoa && (pessoa.papel === 'escalador' || (pessoa.papel === 'integrante' && !!c && !N.vago(c.lider) && N.ehMeuNome(pessoa, c.lider)));
+export const podeNoCulto = (pessoa, c) => !!pessoa && (N.temPerm(pessoa, 'escala') || (pessoa.papel === 'integrante' && !!c && !N.vago(c.lider) && N.ehMeuNome(pessoa, c.lider)));
 
 /**
  * Lê uma referência de culto no começo do texto: "06/12", "06/12 noite", "quarta 09/12", "proximo".
@@ -200,7 +200,7 @@ export async function devolverNaEscala(ctx, cid, nome) {
 export async function avisarAusencia(ctx, c, pessoa, dest, quem) {
   const { ligados } = bandaDoCulto(c, dest);
   const meus = chatsDaPessoa(dest, quem, pessoa.nome);
-  const lista = [...dest.lista.filter(d => d.papel === 'escalador').map(d => ({ d })), ...ligados]
+  const lista = [...dest.lista.filter(d => N.temPerm(d, 'escala')).map(d => ({ d })), ...ligados]
     .filter(x => x.d.email !== quem.email && !meus.has(x.d.chatId));
   const lider = N.vago(c.lider) ? '' : c.lider;
   const texto = '⚠️ <b>' + N.h(pessoa.nome) + '</b> não poderá participar\n' + N.cabecalho(c) + '\nFunção: <b>' + N.h(pessoa.funcoes) + '</b>'
@@ -229,7 +229,7 @@ export async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes, extra) {
 export async function avisarConfirmacao(ctx, c, pessoa, dest, quem, antes) {
   const voltou = antes === 'nao';
   const lider = N.vago(c.lider) ? '' : c.lider;
-  let lista = [...dest.lista.filter(d => d.papel === 'escalador').map(d => ({ d })), ...(lider ? (dest.porNome.get(N.norm(lider)) || []).map(d => ({ d })) : [])];
+  let lista = [...dest.lista.filter(d => N.temPerm(d, 'escala')).map(d => ({ d })), ...(lider ? (dest.porNome.get(N.norm(lider)) || []).map(d => ({ d })) : [])];
   if (voltou) lista.push(...bandaDoCulto(c, dest).ligados);
   const meus = chatsDaPessoa(dest, quem, pessoa.nome);
   lista = lista.filter(x => x.d.email !== quem.email && !meus.has(x.d.chatId));
@@ -292,7 +292,7 @@ export async function processarFila(ctx, pessoas) {
       else if (n.culto && !c) r = { erro: 'Culto não encontrado.' };
       else if (n.tipo === 'confirmou') r = await confirmarComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id, recibo: true });
       else if (n.tipo === 'naoposso') r = await naoPossoComo(ctx, c, N.nomesDe(autor), dest, { email: autor.id });
-      else if (c ? !podeNoCulto(autor, c) : autor.papel !== 'escalador') r = { erro: c ? 'Só o gestor do app ou o líder de adoração deste culto podem avisar.' : 'Só o gestor do app manda aviso para todos.' };
+      else if (c ? !podeNoCulto(autor, c) : !N.temPerm(autor, 'avisos')) r = { erro: c ? 'Só o gestor do app ou o líder de adoração deste culto podem avisar.' : 'Só o gestor do app manda aviso para todos.' };
       else {
         const nome = autor.nome || '';
         const rep = c ? await ctx.fs.get('repertorios/' + c.id) : null;

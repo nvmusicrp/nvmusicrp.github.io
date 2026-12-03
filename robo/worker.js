@@ -659,6 +659,7 @@ function horario(c) {
   return p.length ? h(p.join(" \xB7 ")) : "";
 }
 var nomesDe = (d) => [d && d.nome, ...d && d.apelidos || []].filter(Boolean);
+var temPerm = (d, x) => !!d && (d.papel === "escalador" || d.papel === "integrante" && (d.permissoes || []).includes(x));
 var ehMeuNome = (d, n) => !!n && nomesDe(d).some((x) => norm(x) === norm(n));
 function chaveNoCulto(c, nomes) {
   const pc = pessoasCulto(c);
@@ -771,7 +772,7 @@ function destinatarios(membros, telegram) {
   for (const t of telegram || []) {
     if (!t.chatId) continue;
     const m = porEmail.get(t.id) || {};
-    lista2.push({ email: t.id, chatId: t.chatId, nome: m.nome || "", apelidos: m.apelidos || [], papel: m.papel || "consulta" });
+    lista2.push({ email: t.id, chatId: t.chatId, nome: m.nome || "", apelidos: m.apelidos || [], papel: m.papel || "consulta", permissoes: m.permissoes || [] });
   }
   const porNome = /* @__PURE__ */ new Map();
   for (const d of lista2) for (const n of nomesDe(d)) {
@@ -824,7 +825,7 @@ function textoProximos(d, futuros, reps, app) {
   return (k ? "Voc\xEA n\xE3o est\xE1 em nenhum culto marcado. " : "") + "<b>Pr\xF3ximos cultos</b>\n\n" + futuros.slice(0, 5).map((c) => cabecalho(c) + (c.lider ? "\nL\xEDder de adora\xE7\xE3o: " + h(c.lider) : "") + ((reps || {})[c.id] && (reps[c.id].musicas || []).length ? " \xB7 repert\xF3rio \u2713" : "")).join("\n\n") + "\n\n" + link(app, "agenda", "Abrir o app");
 }
 function textoBoasVindas(d, futuros, reps, app) {
-  const oque = d.papel === "consulta" ? "\u2022 os repert\xF3rios de cada culto, assim que forem publicados" : "\u2022 quando voc\xEA entrar ou sair da escala\n\u2022 o repert\xF3rio dos cultos em que voc\xEA est\xE1\n\u2022 um lembrete na v\xE9spera, \xE0s 18h" + (d.papel === "escalador" ? "\n\u2022 pedidos de acesso ao app" : "");
+  const oque = d.papel === "consulta" ? "\u2022 os repert\xF3rios de cada culto, assim que forem publicados" : "\u2022 quando voc\xEA entrar ou sair da escala\n\u2022 o repert\xF3rio dos cultos em que voc\xEA est\xE1\n\u2022 um lembrete na v\xE9spera, \xE0s 18h" + (temPerm(d, "acessos") ? "\n\u2022 pedidos de acesso ao app" : "");
   return corta("\u2705 <b>Pronto" + (d.nome ? ", " + h(d.nome.split(" ")[0]) : "") + "!</b> Este Telegram est\xE1 ligado ao app NV Music.\n\nVoc\xEA vai receber aqui:\n" + oque + "\n\nToque em /ajuda para ver tudo o que d\xE1 para fazer por aqui.\n\n" + textoProximos(d, futuros, reps, app));
 }
 var TEXTO_AJUDA = "Para receber os avisos, abra o app NV Music, v\xE1 em <b>Minha conta</b> e toque em <b>Conectar Telegram</b>.";
@@ -854,7 +855,7 @@ function montarEnvios(det, dest, app) {
   for (const x of det.vespera) {
     for (const [k, v] of pessoasCulto(x.culto)) manda(dest.porNome.get(k) || [], textoVespera(x, v.funcoes.join(", "), app), "vespera", tecladoConfirmar([x.culto]));
   }
-  for (const p of det.pedidosNovos) manda(dest.lista.filter((d) => d.papel === "escalador"), textoPedido(p, app), "pedido", tecladoPedido(p.id));
+  for (const p of det.pedidosNovos) manda(dest.lista.filter((d) => temPerm(d, "acessos")), textoPedido(p, app), "pedido", tecladoPedido(p.id));
   return envios;
 }
 var cabe = (s) => new TextEncoder().encode(s).length <= 64;
@@ -939,7 +940,7 @@ var import_importadores = __toESM(require_importadores(), 1);
 // robo/acoes.mjs
 var POSICOES = ["L\xEDder de adora\xE7\xE3o", ...POS];
 var enviar = (ctx, chatId, texto, teclado) => ctx.tg("sendMessage", { chat_id: chatId, text: texto, parse_mode: "HTML", disable_web_page_preview: true, ...teclado ? { reply_markup: teclado } : {} });
-var podeNoCulto = (pessoa, c) => !!pessoa && (pessoa.papel === "escalador" || pessoa.papel === "integrante" && !!c && !vago(c.lider) && ehMeuNome(pessoa, c.lider));
+var podeNoCulto = (pessoa, c) => !!pessoa && (temPerm(pessoa, "escala") || pessoa.papel === "integrante" && !!c && !vago(c.lider) && ehMeuNome(pessoa, c.lider));
 function acharCultoRef(texto, cultos, { padrao = true } = {}) {
   let t = String(texto || "").trim();
   const TIPO = /^(manh[aã]|noite|quarta|especial|dom(?:ingo)?(?:\s+(?:manh[aã]|noite))?)\b\s*/i;
@@ -1182,7 +1183,7 @@ async function devolverNaEscala(ctx, cid, nome) {
 async function avisarAusencia(ctx, c, pessoa, dest, quem) {
   const { ligados } = bandaDoCulto(c, dest);
   const meus = chatsDaPessoa(dest, quem, pessoa.nome);
-  const lista2 = [...dest.lista.filter((d) => d.papel === "escalador").map((d) => ({ d })), ...ligados].filter((x) => x.d.email !== quem.email && !meus.has(x.d.chatId));
+  const lista2 = [...dest.lista.filter((d) => temPerm(d, "escala")).map((d) => ({ d })), ...ligados].filter((x) => x.d.email !== quem.email && !meus.has(x.d.chatId));
   const lider = vago(c.lider) ? "" : c.lider;
   const texto = "\u26A0\uFE0F <b>" + h(pessoa.nome) + "</b> n\xE3o poder\xE1 participar\n" + cabecalho(c) + "\nFun\xE7\xE3o: <b>" + h(pessoa.funcoes) + "</b>" + (lider && norm(lider) !== norm(pessoa.nome) ? "\nL\xEDder de adora\xE7\xE3o: " + h(lider) : "") + "\n\n" + (pessoa.funcoes ? "A fun\xE7\xE3o ficou <b>vaga</b> na escala." : "") + "\n" + link(ctx.app, "ver-" + c.id, "Ver no app");
   const nomes = [];
@@ -1201,7 +1202,7 @@ async function recibo(ctx, c, pessoa, dest, quem, tipo, nomes, extra) {
 async function avisarConfirmacao(ctx, c, pessoa, dest, quem, antes) {
   const voltou = antes === "nao";
   const lider = vago(c.lider) ? "" : c.lider;
-  let lista2 = [...dest.lista.filter((d) => d.papel === "escalador").map((d) => ({ d })), ...lider ? (dest.porNome.get(norm(lider)) || []).map((d) => ({ d })) : []];
+  let lista2 = [...dest.lista.filter((d) => temPerm(d, "escala")).map((d) => ({ d })), ...lider ? (dest.porNome.get(norm(lider)) || []).map((d) => ({ d })) : []];
   if (voltou) lista2.push(...bandaDoCulto(c, dest).ligados);
   const meus = chatsDaPessoa(dest, quem, pessoa.nome);
   lista2 = lista2.filter((x) => x.d.email !== quem.email && !meus.has(x.d.chatId));
@@ -1261,7 +1262,7 @@ async function processarFila(ctx, pessoas2) {
       else if (n.culto && !c) r = { erro: "Culto n\xE3o encontrado." };
       else if (n.tipo === "confirmou") r = await confirmarComo(ctx, c, nomesDe(autor), dest, { email: autor.id, recibo: true });
       else if (n.tipo === "naoposso") r = await naoPossoComo(ctx, c, nomesDe(autor), dest, { email: autor.id });
-      else if (c ? !podeNoCulto(autor, c) : autor.papel !== "escalador") r = { erro: c ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o gestor do app manda aviso para todos." };
+      else if (c ? !podeNoCulto(autor, c) : !temPerm(autor, "avisos")) r = { erro: c ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o deste culto podem avisar." : "S\xF3 o gestor do app manda aviso para todos." };
       else {
         const nome = autor.nome || "";
         const rep = c ? await ctx.fs.get("repertorios/" + c.id) : null;
@@ -1489,7 +1490,7 @@ async function tratarUpdate(u, ctx) {
       if (ref.ref && ref.ambiguo) return responder("Tem mais de um culto nesse dia. Diga qual: <code>/aviso 06/12 noite texto</code>");
       if (ref.ref && !ref.culto) return responder("N\xE3o achei esse culto.");
       if (!ref.resto) return responder("Escreva o aviso depois do comando.\n<code>/aviso texto</code> \u2014 para todos\n<code>/aviso 06/12 noite texto</code> \u2014 s\xF3 para a banda desse culto");
-      if (ref.culto ? !podeNoCulto(meu, ref.culto) : meu.papel !== "escalador") return responder(ref.culto ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem avisar a banda." : "S\xF3 o gestor do app manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>");
+      if (ref.culto ? !podeNoCulto(meu, ref.culto) : !temPerm(meu, "avisos")) return responder(ref.culto ? "S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem avisar a banda." : "S\xF3 o gestor do app manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>");
       const r = await mensagem(ctx, ref.culto, ref.resto, dest, meu.nome);
       return responder("\u2705 " + resumo(r));
     }
@@ -1498,7 +1499,7 @@ async function tratarUpdate(u, ctx) {
       const { cultos, reps } = await cultosFuturos(ctx);
       const ref = acharCultoRef(resto, cultos, { padrao: false });
       if (ref.ref && ref.ambiguo) return responder("Tem mais de um culto nesse dia. Diga qual, ex.: <code>/" + cmd + " 06/12 noite</code>");
-      const c = ref.ref ? ref.culto : meu.papel === "escalador" ? cultos[0] : cultos.find((x) => podeNoCulto(meu, x));
+      const c = ref.ref ? ref.culto : temPerm(meu, "escala") ? cultos[0] : cultos.find((x) => podeNoCulto(meu, x));
       if (!c) return responder(ref.ref ? "N\xE3o achei esse culto." : "N\xE3o achei um culto seu. Use <code>/" + cmd + " 06/12 noite</code>");
       if (!podeNoCulto(meu, c)) return responder("S\xF3 o gestor do app ou o l\xEDder de adora\xE7\xE3o desse culto podem usar /" + cmd + ".");
       if (cmd === "lembrar") return responder("\u2705 Lembrete de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + ": " + resumo(await lembrar(ctx, c, reps[c.id], dest, meu.nome)));
@@ -1508,7 +1509,7 @@ async function tratarUpdate(u, ctx) {
       return responder(t, pendentes.length ? { inline_keyboard: [[{ text: "\u{1F514} Cobrar os pendentes", callback_data: ("cb|" + c.id).slice(0, 64) }]] } : null);
     }
     case "trocar": {
-      if (meu.papel !== "escalador") return responder("S\xF3 o gestor do app altera a escala.");
+      if (!temPerm(meu, "escala")) return responder("S\xF3 quem monta a escala pode alter\xE1-la.");
       const { cultos } = await cultosFuturos(ctx);
       const ref = acharCultoRef(resto, cultos, { padrao: false });
       const uso = "Use: <code>/trocar 06/12 noite Teclado Nome da Pessoa</code>\nFun\xE7\xF5es: L\xEDder de adora\xE7\xE3o, Teclado, Guitarra, Viol\xE3o, Baixo, Bateria, Vocal 1, Vocal 2, Vocal 3. Use <code>-</code> para ningu\xE9m.";
@@ -1577,7 +1578,7 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx) {
     c = liderados.find(doTipo) || liderados[0] || null;
   }
   if (!c) return enviar2(ctx, chatId, "N\xE3o achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repert\xF3rio 06/12 domingo noite</code>" + (meu.papel !== "escalador" ? "\n\n(Voc\xEA s\xF3 pode publicar nos cultos em que \xE9 o l\xEDder.)" : ""));
-  if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + " \xE9 " + h(c.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");
+  if (!temPerm(meu, "escala") && !ehMeuNome(meu, c.lider)) return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + " \xE9 " + h(c.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");
   await ctx.fs.set("privado/rasc_" + chatId, { cid: c.id, musicas: r.musicas.map((m) => ({ nome: m.nome, tom: m.tom || "", link: "" })), playlist: r.playlist || "", em: ctx.agora, email: meu.email });
   const atual = reps[c.id];
   const prev = "\u{1F4DD} <b>Pr\xE9via do repert\xF3rio</b>\n<b>" + h(tituloDe(c)) + "</b> \xB7 " + h(dataCurta(c.data)) + (c.lider ? "\nL\xEDder de adora\xE7\xE3o: " + h(c.lider) : "") + "\n\n" + r.musicas.map((m, i) => i + 1 + ". " + h(m.nome) + (m.tom ? " \u2014 <b>" + h(m.tom) + "</b>" : " \u2014 <i>sem tom</i>")).join("\n") + (r.playlist ? "\n\n\u25B6\uFE0F Playlist: " + h(r.playlist) : "") + (atual && (atual.musicas || []).length ? "\n\n\u26A0\uFE0F Este culto j\xE1 tem um repert\xF3rio (" + atual.musicas.length + " m\xFAsicas). Publicar vai substituir." : "") + "\n\nA banda \xE9 avisada alguns minutos depois de publicar.";
@@ -1619,7 +1620,7 @@ async function tratarBotao(q, ctx) {
     return aviso(resumo(r), true);
   }
   if (acao === "pi" || acao === "pc" || acao === "pr") {
-    if (meu.papel !== "escalador") return aviso("S\xF3 o gestor do app libera acessos.", true);
+    if (!temPerm(meu, "acessos")) return aviso("Voc\xEA n\xE3o tem permiss\xE3o para liberar acessos.", true);
     const p = await ctx.fs.get("pedidos/" + valor);
     if (!p) {
       await trocarBotoes(null);
@@ -1655,7 +1656,7 @@ async function tratarBotao(q, ctx) {
     }
     const c = await ctx.fs.get("cultos/" + r.cid);
     if (!c) return aviso("Esse culto n\xE3o existe mais.", true);
-    if (meu.papel !== "escalador" && !ehMeuNome(meu, c.lider)) return aviso("S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam.", true);
+    if (!temPerm(meu, "escala") && !ehMeuNome(meu, c.lider)) return aviso("S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam.", true);
     const atual = await ctx.fs.get("repertorios/" + c.id);
     await ctx.fs.set("repertorios/" + c.id, {
       musicas: r.musicas,

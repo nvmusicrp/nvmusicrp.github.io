@@ -47,6 +47,8 @@ export function horario(c) {
 
 // Apelidos: o cadastro pode ter outros nomes da mesma pessoa na escala ("Zé Silva" = "José Silva")
 export const nomesDe = d => [d && d.nome, ...((d && d.apelidos) || [])].filter(Boolean);
+/** Permissão extra (gestor tem todas; integrante só as que o gestor deu: escala, musicas, acessos, avisos). */
+export const temPerm = (d, x) => !!d && (d.papel === 'escalador' || (d.papel === 'integrante' && (d.permissoes || []).includes(x)));
 export const ehMeuNome = (d, n) => !!n && nomesDe(d).some(x => norm(x) === norm(n));
 export function chaveNoCulto(c, nomes) { const pc = pessoasCulto(c); for (const n of nomes || []) { const k = norm(n); if (k && pc.has(k)) return k; } return ''; }
 
@@ -155,7 +157,7 @@ export function destinatarios(membros, telegram) {
   for (const t of telegram || []) {
     if (!t.chatId) continue;
     const m = porEmail.get(t.id) || {};
-    lista.push({ email: t.id, chatId: t.chatId, nome: m.nome || '', apelidos: m.apelidos || [], papel: m.papel || 'consulta' });
+    lista.push({ email: t.id, chatId: t.chatId, nome: m.nome || '', apelidos: m.apelidos || [], papel: m.papel || 'consulta', permissoes: m.permissoes || [] });
   }
   const porNome = new Map();
   for (const d of lista) for (const n of nomesDe(d)) { const k = norm(n); if (!porNome.has(k)) porNome.set(k, []); if (!porNome.get(k).includes(d)) porNome.get(k).push(d); }
@@ -215,7 +217,7 @@ export function textoBoasVindas(d, futuros, reps, app) {
   const oque = d.papel === 'consulta'
     ? '• os repertórios de cada culto, assim que forem publicados'
     : '• quando você entrar ou sair da escala\n• o repertório dos cultos em que você está\n• um lembrete na véspera, às 18h'
-      + (d.papel === 'escalador' ? '\n• pedidos de acesso ao app' : '');
+      + (temPerm(d, 'acessos') ? '\n• pedidos de acesso ao app' : '');
   return corta('✅ <b>Pronto' + (d.nome ? ', ' + h(d.nome.split(' ')[0]) : '') + '!</b> Este Telegram está ligado ao app NV Music.\n\nVocê vai receber aqui:\n' + oque
     + '\n\nToque em /ajuda para ver tudo o que dá para fazer por aqui.\n\n' + textoProximos(d, futuros, reps, app));
 }
@@ -245,7 +247,7 @@ export function montarEnvios(det, dest, app) {
   for (const x of det.vespera) {
     for (const [k, v] of pessoasCulto(x.culto)) manda(dest.porNome.get(k) || [], textoVespera(x, v.funcoes.join(', '), app), 'vespera', tecladoConfirmar([x.culto]));
   }
-  for (const p of det.pedidosNovos) manda(dest.lista.filter(d => d.papel === 'escalador'), textoPedido(p, app), 'pedido', tecladoPedido(p.id));
+  for (const p of det.pedidosNovos) manda(dest.lista.filter(d => temPerm(d, 'acessos')), textoPedido(p, app), 'pedido', tecladoPedido(p.id));
   return envios;
 }
 

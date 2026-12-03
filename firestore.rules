@@ -7,8 +7,11 @@ rules_version = '2';
 //
 // Perfis (coleção "membros", um documento por e-mail):
 //   escalador  -> lê e altera tudo
+//   escalador  -> aparece no app como "Gestor do App"
 //   integrante -> lê tudo; publica o repertório dos cultos em que é líder de adoração
-//                 e confirma/avisa "não posso" só com o próprio nome (ou apelido)
+//                 e confirma/avisa "não posso" só com o próprio nome (ou apelido).
+//                 O gestor pode dar permissões extras (campo permissoes):
+//                 escala, musicas, acessos, avisos
 //   consulta   -> só lê
 // Se uma coleção nova for criada no app, inclua aqui a regra dela.
 // =====================================================================
@@ -43,39 +46,51 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/cultos/$(id))
         && ehMeuNome(get(/databases/$(database)/documents/cultos/$(id)).data.get('lider', ''));
     }
+    // Permissão extra dada pelo gestor a um integrante (o gestor tem todas)
+    function perm(x) {
+      return escalador() || (logado() && membro() && papel() == 'integrante' && cadastro().get('permissoes', []).hasAny([x]));
+    }
     function leitor()     { return escalador() || (logado() && (membro() || consultaAberta())); }
 
-    // Escala, músicas, avisos e versão dos dados: todos leem, só o escalador altera
-    match /cultos/{id}  { allow read: if leitor(); allow write: if escalador(); }
-    match /acervo/{id}  { allow read: if leitor(); allow write: if escalador(); }
-    match /config/{id}  { allow read: if leitor() || (logado() && id == 'acesso'); allow write: if escalador(); }
+    // Escala, músicas, avisos e versão dos dados: todos leem; altera o gestor ou quem tem a permissão
+    match /cultos/{id}  { allow read: if leitor(); allow write: if perm('escala'); }
+    match /acervo/{id}  { allow read: if leitor(); allow write: if perm('musicas'); }
+    match /config/{id}  {
+      allow read: if leitor() || (logado() && id == 'acesso');
+      allow write: if escalador() || (id == 'geral' && perm('avisos')) || ((id == 'nomes' || id == 'acesso') && perm('acessos'));
+    }
     match /meta/{id}    { allow read: if leitor(); allow write: if escalador(); }
 
     // Repertório: escalador ou o líder de adoração daquele culto (id do repertório = id do culto)
-    match /repertorios/{id}  { allow read: if leitor(); allow write: if escalador() || (integrante() && liderDe(id)); }
+    match /repertorios/{id}  { allow read: if leitor(); allow write: if perm('escala') || (integrante() && liderDe(id)); }
     // Confirmações: escalador ou a própria pessoa (nome do cadastro ou apelido)
     match /confirmacoes/{id} {
       allow read: if leitor();
-      allow create, update: if escalador() || (integrante() && ehMeuNome(request.resource.data.nome)
+      allow create, update: if perm('escala') || (integrante() && ehMeuNome(request.resource.data.nome)
                                  && (resource == null || ehMeuNome(resource.data.nome)));
-      allow delete: if escalador() || (integrante() && ehMeuNome(resource.data.nome));
+      allow delete: if perm('escala') || (integrante() && ehMeuNome(resource.data.nome));
     }
 
-    // Membros: cada um lê o próprio perfil; só o escalador gerencia
+    // Membros: cada um lê o próprio perfil; o gestor gerencia tudo; quem tem "acessos"
+    // cuida de integrantes e consultas, sem mexer em gestores nem nas permissões extras
     match /membros/{mail} {
-      allow read: if escalador() || (logado() && mail == email());
-      allow write: if escalador();
+      allow read: if perm('acessos') || (logado() && mail == email());
+      allow create, update: if escalador() || (perm('acessos')
+        && request.resource.data.papel in ['integrante', 'consulta']
+        && request.resource.data.get('permissoes', []) == (resource == null ? [] : resource.data.get('permissoes', []))
+        && (resource == null || resource.data.papel != 'escalador'));
+      allow delete: if escalador() || (perm('acessos') && resource.data.papel != 'escalador');
     }
 
     // Pedidos de acesso: quem entrou pela primeira vez cria o seu; o escalador vê e apaga
     match /pedidos/{mail} {
       allow create, update: if logado() && mail == email();
-      allow read, delete: if escalador() || (logado() && mail == email());
+      allow read, delete: if perm('acessos') || (logado() && mail == email());
     }
 
     // Telegram (v2.1): o robô (GitHub Actions) grava as ligações; cada um vê e desliga a sua
     match /telegram/{mail} {
-      allow read: if escalador() || (logado() && mail == email());
+      allow read: if perm('acessos') || (logado() && mail == email());
       allow delete: if logado() && mail == email();
     }
     // Código de conexão: a pessoa cria o seu ao tocar em "Conectar Telegram"
@@ -91,10 +106,10 @@ service cloud.firestore {
     // integrante só a própria (o nome da foto tem que ser o nome do seu cadastro)
     match /fotos/{id} {
       allow read: if leitor();
-      allow create, update: if (escalador() || (integrante() && request.resource.data.nome == meuNome()
+      allow create, update: if (perm('acessos') || (integrante() && request.resource.data.nome == meuNome()
                                  && (resource == null || resource.data.nome == meuNome())))
                             && request.resource.data.img is string && request.resource.data.img.size() < 300000;
-      allow delete: if escalador() || (integrante() && resource.data.nome == meuNome());
+      allow delete: if perm('acessos') || (integrante() && resource.data.nome == meuNome());
     }
     // "privado/..." não tem regra de propósito: só o robô acessa
   }

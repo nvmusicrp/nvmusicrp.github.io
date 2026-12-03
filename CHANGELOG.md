@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## App 2.12.0 + Robô 3.8 — 03/12/2026
+- Permissões no app combináveis: além do perfil (Gestor do App / Integrante / Consulta), o gestor marca
+  para um integrante quantas permissões extras quiser: **Montar a escala**, **Gerenciar músicas**,
+  **Gerenciar acessos**, **Editar avisos** (`membros/{email}.permissoes[]`). O Gestor do App tem todas.
+- Quem tem "Gerenciar acessos" cuida de integrantes e consultas, funções no culto e fotos, mas não
+  cria/muda gestores nem dá permissões extras. Versão e manutenção e restaurar backup: só gestor.
+- Funções no culto continuam independentes: a pessoa pode ter várias, e em cada culto vale o que a
+  escala diz (o líder de adoração de um culto pode ser vocal ou músico em outro).
+- Robô: /trocar, lembretes, cobrança e repertório de qualquer culto para quem tem "escala"; comunicado
+  geral para "avisos"; pedidos de acesso para "acessos".
+- **firestore.rules mudou: colar e publicar de novo no Firebase.**
+
 ## App 2.11.0 — 03/12/2026
 - Gestão separada em duas partes: **Funções no culto** (o que a pessoa faz no louvor) e
   **Permissões no app** (Gestor do App / Integrante / Consulta, pedidos, adicionar pessoa, consulta aberta).

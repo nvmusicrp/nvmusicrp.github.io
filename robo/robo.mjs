@@ -196,7 +196,7 @@ export async function tratarUpdate(u, ctx) {
       if (ref.ref && ref.ambiguo) return responder('Tem mais de um culto nesse dia. Diga qual: <code>/aviso 06/12 noite texto</code>');
       if (ref.ref && !ref.culto) return responder('Não achei esse culto.');
       if (!ref.resto) return responder('Escreva o aviso depois do comando.\n<code>/aviso texto</code> — para todos\n<code>/aviso 06/12 noite texto</code> — só para a banda desse culto');
-      if (ref.culto ? !A.podeNoCulto(meu, ref.culto) : meu.papel !== 'escalador') return responder(ref.culto ? 'Só o gestor do app ou o líder de adoração desse culto podem avisar a banda.' : 'Só o gestor do app manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>');
+      if (ref.culto ? !A.podeNoCulto(meu, ref.culto) : !N.temPerm(meu, 'avisos')) return responder(ref.culto ? 'Só o gestor do app ou o líder de adoração desse culto podem avisar a banda.' : 'Só o gestor do app manda aviso para todos. Para a banda do seu culto: <code>/aviso 06/12 noite texto</code>');
       const r = await A.mensagem(ctx, ref.culto, ref.resto, dest, meu.nome);
       return responder('✅ ' + A.resumo(r));
     }
@@ -204,7 +204,7 @@ export async function tratarUpdate(u, ctx) {
       const { cultos, reps } = await cultosFuturos(ctx);
       const ref = A.acharCultoRef(resto, cultos, { padrao: false });
       if (ref.ref && ref.ambiguo) return responder('Tem mais de um culto nesse dia. Diga qual, ex.: <code>/' + cmd + ' 06/12 noite</code>');
-      const c = ref.ref ? ref.culto : (meu.papel === 'escalador' ? cultos[0] : cultos.find(x => A.podeNoCulto(meu, x)));
+      const c = ref.ref ? ref.culto : (N.temPerm(meu, 'escala') ? cultos[0] : cultos.find(x => A.podeNoCulto(meu, x)));
       if (!c) return responder(ref.ref ? 'Não achei esse culto.' : 'Não achei um culto seu. Use <code>/' + cmd + ' 06/12 noite</code>');
       if (!A.podeNoCulto(meu, c)) return responder('Só o gestor do app ou o líder de adoração desse culto podem usar /' + cmd + '.');
       if (cmd === 'lembrar') return responder('✅ Lembrete de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ': ' + A.resumo(await A.lembrar(ctx, c, reps[c.id], dest, meu.nome)));
@@ -216,7 +216,7 @@ export async function tratarUpdate(u, ctx) {
       return responder(t, pendentes.length ? { inline_keyboard: [[{ text: '🔔 Cobrar os pendentes', callback_data: ('cb|' + c.id).slice(0, 64) }]] } : null);
     }
     case 'trocar': {
-      if (meu.papel !== 'escalador') return responder('Só o gestor do app altera a escala.');
+      if (!N.temPerm(meu, 'escala')) return responder('Só quem monta a escala pode alterá-la.');
       const { cultos } = await cultosFuturos(ctx);
       const ref = A.acharCultoRef(resto, cultos, { padrao: false });
       const uso = 'Use: <code>/trocar 06/12 noite Teclado Nome da Pessoa</code>\nFunções: Líder de adoração, Teclado, Guitarra, Violão, Baixo, Bateria, Vocal 1, Vocal 2, Vocal 3. Use <code>-</code> para ninguém.';
@@ -282,7 +282,7 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx) {
     c = liderados.find(doTipo) || liderados[0] || null;
   }
   if (!c) return enviar(ctx, chatId, 'Não achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repertório 06/12 domingo noite</code>' + (meu.papel !== 'escalador' ? '\n\n(Você só pode publicar nos cultos em que é o líder.)' : ''));
-  if (meu.papel !== 'escalador' && !N.ehMeuNome(meu, c.lider)) return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ' é ' + N.h(c.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.');
+  if (!N.temPerm(meu, 'escala') && !N.ehMeuNome(meu, c.lider)) return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ' é ' + N.h(c.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.');
   await ctx.fs.set('privado/rasc_' + chatId, { cid: c.id, musicas: r.musicas.map(m => ({ nome: m.nome, tom: m.tom || '', link: '' })), playlist: r.playlist || '', em: ctx.agora, email: meu.email });
   const atual = reps[c.id];
   const prev = '📝 <b>Prévia do repertório</b>\n<b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.h(N.dataCurta(c.data)) + (c.lider ? '\nLíder de adoração: ' + N.h(c.lider) : '') + '\n\n'
@@ -338,7 +338,7 @@ async function tratarBotao(q, ctx) {
 
   // Pedido de acesso
   if (acao === 'pi' || acao === 'pc' || acao === 'pr') {
-    if (meu.papel !== 'escalador') return aviso('Só o gestor do app libera acessos.', true);
+    if (!N.temPerm(meu, 'acessos')) return aviso('Você não tem permissão para liberar acessos.', true);
     const p = await ctx.fs.get('pedidos/' + valor);
     if (!p) { await trocarBotoes(null); return aviso('Esse pedido já foi resolvido.'); }
     if (acao === 'pr') {
@@ -362,7 +362,7 @@ async function tratarBotao(q, ctx) {
     if (!r || !String(r.cid).startsWith(valor) || (ctx.agora - (r.em || 0)) > 24 * 3600 * 1000) { await trocarBotoes(null); return aviso('Essa prévia expirou. Mande a lista de novo.', true); }
     const c = await ctx.fs.get('cultos/' + r.cid);
     if (!c) return aviso('Esse culto não existe mais.', true);
-    if (meu.papel !== 'escalador' && !N.ehMeuNome(meu, c.lider)) return aviso('Só o líder de adoração do culto ou o gestor do app publicam.', true);
+    if (!N.temPerm(meu, 'escala') && !N.ehMeuNome(meu, c.lider)) return aviso('Só o líder de adoração do culto ou o gestor do app publicam.', true);
     const atual = await ctx.fs.get('repertorios/' + c.id);
     await ctx.fs.set('repertorios/' + c.id, { musicas: r.musicas, playlist: r.playlist || (atual && atual.playlist) || '', obs: (atual && atual.obs) || '',
       data: c.data || '', titulo: N.tituloDe(c), lider: c.lider || '', atualizado: ctx.agora, por: meu.email });
