@@ -27,7 +27,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `firestore.rules` | Regras de segurança do banco (colar no console do Firebase) | Sim, e avise o usuário para republicar |
 | `version.json` | Versão publicada; o app compara e mostra "Nova versão disponível" | Sim, a cada versão |
 | `CHANGELOG.md` | Histórico de versões em português simples | Sim, a cada versão |
-| `dados-iniciais.json` / `dados-iniciais.js` | Carga inicial (escala nov/2026, 316 músicas, avisos, repertórios jun–nov/2026). O app SOMA ao banco o que não existe quando `seedVersao` muda; nunca sobrescreve. Para incluir dados novos: acrescente nos dois arquivos e mude `seedVersao`. Só dados reais enviados pelo usuário. | Sim, para incrementar |
+| (sem `dados-iniciais.*`) | A carga inicial com dados reais foi **removida do repositório e do histórico** (privacidade). Dados reais vivem só no Firestore; para restaurar use o backup JSON (Gestão > Importar dados > Backup). Nunca suba dados reais (nomes, escalas, PDFs) para o repositório público | — |
 | `modelos/*.xlsx` | Planilhas modelo para o escalador, **só com nomes fictícios** (repositório público) | Se mudar colunas, mude o importador junto |
 | `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
 | `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
