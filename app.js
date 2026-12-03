@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.10.3';
+const APP_VERSION = '2.11.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.11.0', data:'2026-12-03', itens:['Gestão separada em "Funções no culto" e "Permissões no app"','Funções no culto: escolha a função e marque várias pessoas de uma vez (com naipe para Vocal)']},
   {versao:'2.10.3', data:'2026-12-03', itens:['Funções das pessoas: só valem as que o gestor definiu na Gestão (nada vem automático da escala)']},
   {versao:'2.10.2', data:'2026-12-02', itens:['Planilhas modelo com nomes fictícios (privacidade da equipe)']},
   {versao:'2.10.1', data:'2026-12-02', itens:['O perfil "Escalador" agora se chama "Gestor do App" (no app e no robô do Telegram)']},
@@ -759,30 +760,44 @@ function viewConta(){
     +'<h2>Sobre o app</h2><p class="sub" style="margin-top:-6px">Versão '+APP_VERSION+'</p><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
 }
 /* ---------- Gestão de acessos (escalador): funções no ministério + perfil no app ---------- */
-let gsQ = '';
+let gsQ = '', gsV = 'funcoes', gsFunc = 'Vocal';
 const DESC_PAPEL = {escalador:'Monta a escala e mexe em tudo', integrante:'Confirma presença; publica o repertório quando é líder de adoração', consulta:'Só consulta'};
 function viewGestao(){
   const todos = equipe(), q = norm(gsQ);
   const lista = todos.filter(e => !q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q)) || (e.cad && e.cad.id.includes(q)));
   const semNome = membros.filter(m => !m.nome);
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
-    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.funcs.length?esc(funcsTxt(e)):'<span class="mini">sem função definida</span>')+'</div></div>'
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.cad?esc(e.cad.id)+(tgLig.includes(e.cad.id)?' · Telegram ✓':''):'<span class="mini">sem acesso ao app</span>')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?PAPEIS[e.cad.papel]||e.cad.papel:'Sem acesso')+'</span></a>';
-  return '<h1>Gestão</h1><p class="sub">Pessoas, acessos, importação e manutenção do app.</p>'
+  const qtd = e => e.func[gsFunc] || 0;
+  const linhaF = e => '<label class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;cursor:pointer"><input type="checkbox" name="gs-pess" value="'+esc(e.k)+'"'+(e.funcs.includes(gsFunc)?' checked':'')+' style="width:22px;min-height:22px;margin:0">'+av(e.nome)
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(qtd(e)?qtd(e)+'× na escala':'<span class="mini">0× na escala</span>')+'</div></div>'
+    +(gsFunc==='Vocal'?'<select name="gs-naipe" data-k="'+esc(e.k)+'" aria-label="Naipe de '+esc(e.nome)+'" style="width:auto;min-height:36px;padding:4px 8px"><option value="">Naipe</option>'+NAIPES.map(n=>'<option'+(e.naipe===n?' selected':'')+'>'+n+'</option>').join('')+'</select>':'<span></span>')+'</label>';
+  const comF = todos.filter(e=>e.funcs.includes(gsFunc)).length;
+  const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+FUNC_EQ.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
+    +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
+    +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. Marque ou desmarque e toque em Salvar.</p>'
+    +(lista.length?'<div class="card list">'+lista.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +'<div class="btns" style="position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;justify-content:center"><button class="btn pri" data-gsfsalvar="1" style="box-shadow:0 6px 20px rgba(0,0,0,.25)">Salvar '+esc(gsFunc)+'</button></div>';
+  const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
+    +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
+    +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
+    +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +'@@RESTO@@';
+  return '<h1>Gestão</h1><p class="sub">Funções no culto, permissões no app, importação e manutenção.</p>'
     +'<div class="card list">'
       +'<a class="row" href="#importar-escala">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">Escala, músicas, carga inicial e backup</div></div><span class="pill">›</span></a>'
       +'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a></div>'
-    +(pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
-    +'<h2>Pessoas e acessos ('+todos.length+') · '+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+'</h2>'
-    +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
-    +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button></div>'
+    +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
     +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><p class="muted" style="margin-top:0">Para quem ainda não aparece na escala. Quem já aparece: toque no nome na lista acima.</p><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
     +'<div><label for="mb-nome" style="margin-top:0">Nome como aparece na escala</label><input id="mb-nome" list="pesl2" placeholder="Ex.: Maria Souza"></div></div>'
     +'<label for="mb-apelidos">Outros nomes na escala (opcional)</label><input id="mb-apelidos" placeholder="Ex.: Mari, Maria S. — separe por vírgula">'
     +'<label>Perfil no app</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
     +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
-    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>';
+    +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>'));
 }
 function viewGestaoPessoa(k){
   const e = equipe().find(x=>x.k===k);
@@ -793,12 +808,12 @@ function viewGestaoPessoa(k){
   const papelAtual = m ? m.papel : 'integrante';
   return '<a class="back" href="#gestao">← Gestão</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
-    +'<h2>Funções no ministério</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
+    +'<h2>Funções no culto</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
     +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
     +'<div id="g-naipe"'+(marcadas.includes('Vocal')?'':' hidden')+'><label style="margin-top:14px">Naipe vocal</label><div class="chips" style="margin:0">'
       +NAIPES.map(n=>chk('g-naipe', n, e.naipe===n, n, 'radio')).join('')+chk('g-naipe', '', !e.naipe, 'Não definido', 'radio')+'</div></div>'
     +'<p class="sem">O número ao lado mostra quantas vezes a pessoa já esteve na escala nessa função.</p></div>'
-    +'<h2>Perfil no app</h2><div class="card">'
+    +'<h2>Permissões no app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
     +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+(sou&&p!=='escalador'?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
@@ -1115,6 +1130,18 @@ app.addEventListener('click', async e=>{
     for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
+  if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
+  if(b.dataset.gsfsalvar && isAdmin){
+    const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};
+    for(const x of app.querySelectorAll('input[name=gs-pess]')){
+      const k = x.value, atual = (funcoes[k]||[]).filter(f=>f!==gsFunc);
+      const novo = x.checked ? FUNC_EQ.filter(f=>atual.includes(f)||f===gsFunc) : atual;
+      if(novo.length) funcoes[k] = novo; else delete funcoes[k];
+      if(gsFunc==='Vocal'){ const sel = app.querySelector('select[name=gs-naipe][data-k="'+CSS.escape(k)+'"]'); const nv = x.checked && sel ? sel.value : '';
+        if(nv) naipes[k] = nv; else delete naipes[k]; }
+    }
+    b.disabled = true; const ok = await guarded(()=>salvarNomesCfg({funcoes, naipes})); b.disabled = false;
+    if(ok) toast(gsFunc+': salvo'); return; }
   if(b.dataset.gsalvar && isAdmin){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
     const funcs = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
     const naipe = funcs.includes('Vocal') ? ((app.querySelector('input[name=g-naipe]:checked')||{}).value || '') : '';
@@ -1249,6 +1276,8 @@ app.addEventListener('input', e=>{
 });
 app.addEventListener('change', async e=>{
   const t = e.target;
+  if(t.id === 'gs-func'){ gsFunc = t.value; render(); return; }
+  if(t.name === 'gs-naipe' && t.value){ const c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(t.dataset.k)+'"]'); if(c) c.checked = true; return; }
   if(t.name === 'g-func' && t.value === 'Vocal'){ const n = $('#g-naipe'); if(n) n.hidden = !t.checked; return; }
   if(t.id === 'impfile' && t.files && t.files[0]){ processarArquivo(t.files[0]); return; }
   if(t.id === 'optAvisos'){ imp.opcoes.avisos = t.checked; return; }

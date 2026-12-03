@@ -1,7 +1,7 @@
 {
-  "versao": "2.10.3",
+  "versao": "2.11.0",
   "data": "2026-12-03",
   "notas": [
-    "Funções só definidas pelo gestor"
+    "Gestão: Funções no culto e Permissões no app separadas"
   ]
 }

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## App 2.11.0 — 03/12/2026
+- Gestão separada em duas partes: **Funções no culto** (o que a pessoa faz no louvor) e
+  **Permissões no app** (Gestor do App / Integrante / Consulta, pedidos, adicionar pessoa, consulta aberta).
+- Funções no culto: combo para escolher a função e lista de todos com caixinhas para marcar várias
+  pessoas de uma vez; em Vocal, combo de naipe ao lado. Botão Salvar fica fixo na tela.
+- Página da pessoa na Gestão com os blocos "Funções no culto" e "Permissões no app".
+
 ## App 2.10.3 — 03/12/2026
 - Funções no ministério: só as definidas pelo gestor na Gestão (`config/nomes.funcoes`). Saiu o
   "(pela escala)" e o preenchimento automático pela escala; quem não tem função definida aparece
