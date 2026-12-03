@@ -28,7 +28,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `version.json` | Versão publicada; o app compara e mostra "Nova versão disponível" | Sim, a cada versão |
 | `CHANGELOG.md` | Histórico de versões em português simples | Sim, a cada versão |
 | `dados-iniciais.json` / `dados-iniciais.js` | Carga inicial (escala nov/2026, 316 músicas, avisos, repertórios jun–nov/2026). O app SOMA ao banco o que não existe quando `seedVersao` muda; nunca sobrescreve. Para incluir dados novos: acrescente nos dois arquivos e mude `seedVersao`. Só dados reais enviados pelo usuário. | Sim, para incrementar |
-| `modelos/*.xlsx` | Planilhas modelo para o escalador | Se mudar colunas, mude o importador junto |
+| `modelos/*.xlsx` | Planilhas modelo para o escalador, **só com nomes fictícios** (repositório público) | Se mudar colunas, mude o importador junto |
 | `manifest.webmanifest`, `icones/` | Instalação como app | Raramente |
 | `libs/pdfjs/` | pdf.js 6.2.108 (legacy) usado na importação do PDF. Teste o leitor com esta mesma versão | Só ao trocar a versão, e reteste |
 | `robo/` | Robô do Telegram no Cloudflare Workers. Fontes: `worker.mjs` (entrada), `robo.mjs` (comandos, botões, rodada), `firestore.mjs` (REST + JWT). Usa `notificador/nucleo.mjs` e `importadores.js`. Gere `robo/worker.js` com `esbuild robo/worker.mjs --bundle --format=esm --platform=neutral --outfile=robo/worker.js` e faça commit: o Cloudflare (Workers Builds, conectado ao repositório com pasta raiz `robo`) publica sozinho a partir de `robo/wrangler.toml`. Se a conexão não existir, o usuário cola o worker.js no painel | Sim |

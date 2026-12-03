@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.10.1';
+const APP_VERSION = '2.10.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.10.2', data:'2026-12-02', itens:['Planilhas modelo com nomes fictícios (privacidade da equipe)']},
   {versao:'2.10.1', data:'2026-12-02', itens:['O perfil "Escalador" agora se chama "Gestor do App" (no app e no robô do Telegram)']},
   {versao:'2.10.0', data:'2026-12-02', itens:['Gestão: para quem é Vocal, escolha o naipe (Soprano, Contralto, Tenor ou Barítono)','O naipe aparece na aba Membros: "Vocal (Tenor)"']},
   {versao:'2.9.1', data:'2026-12-02', itens:['Importar dados e Versão e manutenção foram para a aba Gestão']},

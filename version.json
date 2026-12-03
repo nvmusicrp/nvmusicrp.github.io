@@ -1,7 +1,7 @@
 {
-  "versao": "2.10.1",
+  "versao": "2.10.2",
   "data": "2026-12-02",
   "notas": [
-    "Escalador passa a se chamar Gestor do App"
+    "Planilhas modelo com nomes fictícios"
   ]
 }

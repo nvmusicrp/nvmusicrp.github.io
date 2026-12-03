@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.10.2 — 02/12/2026
+- Planilhas modelo (`modelos/*.xlsx`) com nomes fictícios no lugar dos nomes reais da equipe.
+- Histórico do repositório reescrito para tirar `dados-iniciais.*` e as versões antigas das planilhas
+  com nomes reais. Todas as versões (commits) foram mantidas, com as mesmas datas e mensagens.
+
 ## App 2.10.1 + Robô 3.7.1 — 02/12/2026
 - O perfil "Escalador" aparece como **"Gestor do App"** em todos os textos do app e do robô.
   O valor gravado no banco continua `papel:'escalador'` (as regras e versões antigas dependem dele).
