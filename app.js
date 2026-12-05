@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.14.3';
+const APP_VERSION = '2.14.4';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.14.4', data:'2026-12-05', itens:['Instrumentistas que ficaram marcados como Vocal por engano saem do Vocal (sem opções de naipe)']},
   {versao:'2.14.3', data:'2026-12-05', itens:['Atualizações chegam na hora: o botão Atualizar busca a versão nova direto do servidor']},
   {versao:'2.14.2', data:'2026-12-05', itens:['Quem ficou marcado como Vocal e Instrumentista ao mesmo tempo volta a ter só o que a escala mostra']},
   {versao:'2.14.1', data:'2026-12-05', itens:['Instrumentistas já vêm marcados com os instrumentos que tocaram na escala, mesmo quem também canta']},
@@ -119,7 +120,7 @@ let fotos = {}, fotoAlvo = '';
 // Leituras do banco (plano grátis = 50 mil/dia): ao vivo só o período recente; histórico e acervo
 // vêm do cache do aparelho e vão ao servidor no máximo 1 vez por semana.
 const CORTE_DIAS = 60;
-let cRec = [], cHist = [], rRec = {}, rHist = {}, fRec = [], fHist = [];
+let cRec = [], cHist = [], rRec = {}, rHist = {}, fRec = [], fHist = [], cRecServidor = false;
 const hist = {estado:'nao'};   // nao | carregando | ok
 let acervoEstado = 'nao', memEdit = '';
 const corteData = () => { const d = new Date(); d.setDate(d.getDate()-CORTE_DIAS); return iso(d); };
@@ -1103,7 +1104,7 @@ function funcoesPelaEscala(){
     let novo = FUNC_EQ.filter(x => antes.includes(x) || add.includes(x));
     // Hoje quem canta não toca e vice-versa: se ficou marcado nos dois e a escala só mostra um, fica o da escala
     const cantou = !!e.func['Vocal'], tocou = INSTR.some(i=>e.func[i]);
-    if(novo.includes('Vocal') && novo.some(f=>INSTR.includes(f)) && cantou !== tocou){
+    if(novo.includes('Vocal') && novo.some(f=>INSTR.includes(f)) && cantou !== tocou && (cantou || tocou)){
       novo = cantou ? novo.filter(f=>!INSTR.includes(f)) : novo.filter(f=>f!=='Vocal');
       if(!cantou) delete naipes[e.k];
     }
@@ -1113,11 +1114,12 @@ function funcoesPelaEscala(){
 }
 async function completarPelaEscala(manual){
   if(preenchendo) return; preenchendo = true;
-  try{ const {funcoes, naipes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, naipes, preenchidoEscala:Date.now(), preenchidoVersao:3}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
+  try{ const {funcoes, naipes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, naipes, preenchidoEscala:Date.now(), preenchidoVersao:4}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
   catch(e){ console.error(e); } finally{ preenchendo = false; }
 }
 // Uma vez só, quando o gestor abre o app com o histórico carregado
-function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && !preenchendo && ((nomesCfg && nomesCfg.preenchidoVersao) || 0) < 3) completarPelaEscala(false); }
+// Só roda com a escala inteira carregada (recente do servidor + histórico); antes da 2.14.4 podia rodar com a lista pela metade
+function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && (cRecServidor || mode !== 'firebase') && cultos.length && !preenchendo && ((nomesCfg && nomesCfg.preenchidoVersao) || 0) < 4) completarPelaEscala(false); }
 function renderTela(){
   const r = route();
   const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
@@ -1203,7 +1205,7 @@ app.addEventListener('click', async e=>{
     for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
-  if(b.dataset.completar && pode('acessos')){ if(hist.estado !== 'ok'){ toast('Carregando o histórico, tente em instantes'); carregarHistorico(); return; } await completarPelaEscala(true); return; }
+  if(b.dataset.completar && pode('acessos')){ if(hist.estado !== 'ok' || (mode === 'firebase' && !cRecServidor)){ toast('Carregando o histórico, tente em instantes'); carregarHistorico(); return; } await completarPelaEscala(true); return; }
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
   if(b.dataset.gsfsalvar && pode('acessos')){
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};
@@ -1440,8 +1442,8 @@ function assinar(){
   const ready = (fresh) => { const first = !loaded; if(gotC && gotR) loaded = true; if(fresh){ clearTimeout(timer); slow = false; } if(first && loaded) onHash(); else if(loaded && !editing()) render(); };
   const falha = (q) => (e) => { console.error(q, e); };
   const on = (ref, cb, q) => unsubs.push(ref.onSnapshot(cb, falha(q)));
-  cRec = []; cHist = []; rRec = {}; rHist = {}; fRec = []; fHist = []; hist.estado = 'nao'; acervoEstado = 'nao';
-  on(db.collection('cultos').where('data','>=',corteData()), s=>{ cRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); gotC = true; ready(!s.metadata.fromCache); }, 'cultos');
+  cRec = []; cHist = []; rRec = {}; rHist = {}; fRec = []; fHist = []; cRecServidor = false; hist.estado = 'nao'; acervoEstado = 'nao';
+  on(db.collection('cultos').where('data','>=',corteData()), s=>{ cRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); gotC = true; if(!s.metadata.fromCache) cRecServidor = true; ready(!s.metadata.fromCache); }, 'cultos');
   on(db.collection('repertorios').where('data','>=',corteData()), s=>{ const m = {}; for(const d of s.docs) m[d.id] = d.data(); rRec = m; juntar(); gotR = true; ready(!s.metadata.fromCache); }, 'repertorios');
   const re = () => { if(loaded && !editing()) render(); };
   on(db.collection('confirmacoes').where('em','>=',corteMs()), s=>{ fRec = s.docs.map(d=>({id:d.id, ...d.data()})); juntar(); re(); }, 'confirmacoes');

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## App 2.14.4 — 05/12/2026
+- Correção: o preenchimento automático podia rodar antes da escala recente chegar do servidor (com a
+  lista pela metade), não mudar nada e marcar como feito. Agora espera a escala completa
+  (`cRecServidor` + histórico) e roda de novo (`preenchidoVersao: 4`): instrumentistas marcados como
+  Vocal sem nunca ter cantado saem do Vocal e ficam com os instrumentos que tocaram.
+
 ## App 2.14.3 — 05/12/2026
 - Correção: o GitHub Pages manda o navegador guardar os arquivos por 10 minutos, e o app às vezes
   continuava na versão antiga mesmo depois de "Atualizar". Agora o service worker sempre confere com o
