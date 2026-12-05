@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## App 2.15.0 — 05/12/2026
+- Funções no culto: a lista de cada função (Vocal, Instrumentista, Líder) mostra só quem tem aquela
+  função, já marcado conforme a escala; vocalistas com os naipes, instrumentistas com os instrumentos.
+  Quem não tem a função fica em "Incluir outra pessoa" (fechado).
+- A conferência com a escala roda toda vez que o gestor abre o app (uma vez por sessão, com a escala
+  completa carregada), e não mais uma vez só: acrescenta grupo vazio e tira o Vocal de quem só toca.
+
 ## App 2.14.4 — 05/12/2026
 - Correção: o preenchimento automático podia rodar antes da escala recente chegar do servidor (com a
   lista pela metade), não mudar nada e marcar como feito. Agora espera a escala completa

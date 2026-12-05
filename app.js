@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.14.4';
+const APP_VERSION = '2.15.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.15.0', data:'2026-12-05', itens:['Funções no culto: cada lista mostra só quem tem aquela função, já marcado conforme a escala','Outras pessoas ficam em "Incluir outra pessoa"','O app confere com a escala toda vez que o gestor abre']},
   {versao:'2.14.4', data:'2026-12-05', itens:['Instrumentistas que ficaram marcados como Vocal por engano saem do Vocal (sem opções de naipe)']},
   {versao:'2.14.3', data:'2026-12-05', itens:['Atualizações chegam na hora: o botão Atualizar busca a versão nova direto do servidor']},
   {versao:'2.14.2', data:'2026-12-05', itens:['Quem ficou marcado como Vocal e Instrumentista ao mesmo tempo volta a ter só o que a escala mostra']},
@@ -812,7 +813,8 @@ function viewGestao(){
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
     +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Depois toque em Salvar.</p>'
-    +(listaF.length?'<div class="card list">'+listaF.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +(listaF.filter(temG).length?'<div class="card list">'+listaF.filter(temG).map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">'+(gsQ?'Ninguém encontrado.':'Ninguém marcado ainda.')+'</p></div>')
+    +(listaF.filter(e=>!temG(e)).length?'<details class="card" style="margin-top:12px"'+(gsQ?' open':'')+'><summary style="cursor:pointer;font-weight:600">Incluir outra pessoa em '+esc(gsFunc)+' ('+listaF.filter(e=>!temG(e)).length+')</summary><div class="list" style="margin-top:8px">'+listaF.filter(e=>!temG(e)).map(linhaF).join('')+'</div></details>':'')
     +'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>'
     +'<div class="btns" style="position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;justify-content:center"><button class="btn pri" data-gsfsalvar="1" style="box-shadow:0 6px 20px rgba(0,0,0,.25)">Salvar '+esc(gsFunc)+'</button></div>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
@@ -1114,12 +1116,15 @@ function funcoesPelaEscala(){
 }
 async function completarPelaEscala(manual){
   if(preenchendo) return; preenchendo = true;
-  try{ const {funcoes, naipes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, naipes, preenchidoEscala:Date.now(), preenchidoVersao:4}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
+  try{ const {funcoes, naipes, n} = funcoesPelaEscala(); if(n || manual) await salvarNomesCfg({funcoes, naipes, preenchidoEscala:Date.now(), preenchidoVersao:4}); if(manual || n) toast(n ? n+' pessoas ajustadas pela escala' : 'Tudo de acordo com a escala'); }
   catch(e){ console.error(e); } finally{ preenchendo = false; }
 }
 // Uma vez só, quando o gestor abre o app com o histórico carregado
 // Só roda com a escala inteira carregada (recente do servidor + histórico); antes da 2.14.4 podia rodar com a lista pela metade
-function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && (cRecServidor || mode !== 'firebase') && cultos.length && !preenchendo && ((nomesCfg && nomesCfg.preenchidoVersao) || 0) < 4) completarPelaEscala(false); }
+// Toda vez que o gestor abre o app (uma vez por sessão), confere com a escala inteira: quem está na escala
+// já vem com a função dela (vocal ou o instrumento). Só acrescenta em grupo vazio e tira o Vocal de quem só toca.
+let conferidoEscala = false;
+function preencherAuto(){ if(!conferidoEscala && isAdmin && nomesLido && hist.estado === 'ok' && (cRecServidor || mode !== 'firebase') && cultos.length && !preenchendo){ conferidoEscala = true; completarPelaEscala(false); } }
 function renderTela(){
   const r = route();
   const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
