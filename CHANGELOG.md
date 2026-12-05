@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.13.1 — 05/12/2026
+- Gestão > Funções no culto: as opções de naipe só aparecem para quem está marcado como Vocal, e as
+  de instrumento só para quem está marcado como Instrumentista (antes apareciam para todos).
+  Quem já tem a função vem primeiro na lista.
+
 ## App 2.13.0 — 05/12/2026
 - Funções no culto agrupadas em **Líder de adoração**, **Vocal** e **Instrumentista**.
 - Instrumentista: escolhe um ou mais instrumentos (Teclado, Guitarra, Violão, Baixo, Bateria), com

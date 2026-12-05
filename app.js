@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.13.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.13.1', data:'2026-12-05', itens:['Funções no culto: naipes só aparecem para quem está marcado como Vocal, e instrumentos só para quem está marcado como Instrumentista','Quem já tem a função aparece primeiro na lista']},
   {versao:'2.13.0', data:'2026-12-05', itens:['Funções no culto: Líder de adoração, Vocal e Instrumentista','Instrumentista escolhe um ou mais instrumentos; vocalista, um ou mais naipes']},
   {versao:'2.12.0', data:'2026-12-03', itens:['Permissões no app: o gestor pode dar a um integrante uma ou mais permissões extras: montar a escala, gerenciar músicas, gerenciar acessos e editar avisos','O robô do Telegram respeita as mesmas permissões']},
   {versao:'2.11.0', data:'2026-12-03', itens:['Gestão separada em "Funções no culto" e "Permissões no app"','Funções no culto: escolha a função e marque várias pessoas de uma vez (com naipe para Vocal)']},
@@ -793,15 +794,17 @@ function viewGestao(){
     return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr);align-items:start"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(temG(e)?' checked':'')+' style="width:22px;min-height:22px;margin:10px 0 0">'
       +'<label for="'+esc(id)+'" style="margin:0;cursor:pointer">'+av(e.nome)+'</label>'
       +'<div><label for="'+esc(id)+'" style="margin:0;cursor:pointer;font-weight:inherit"><div class="t">'+esc(e.nome)+'</div>'+(info?'<div class="d">'+info+'</div>':'')+'</label>'
-      +(subs?'<div class="chips" style="margin:6px 0 0;gap:6px">'+subs+'</div>':'')+'</div></div>'; };
+      +(subs?'<div class="chips" data-subs="'+esc(e.k)+'" style="margin:6px 0 0;gap:6px"'+(temG(e)?'':' hidden')+'>'+subs+'</div>':'')+'</div></div>'; };
   const comF = todos.filter(temG).length;
-  const dica = gsFunc==='Vocal' ? 'Marque os vocalistas e os naipes que cada um faz (pode ser mais de um).'
-    : gsFunc==='Instrumentista' ? 'Marque os músicos e os instrumentos que cada um toca (pode ser mais de um).' : 'Marque quem é líder de adoração.';
+  const dica = gsFunc==='Vocal' ? 'Marque quem canta; ao marcar, aparecem os naipes (pode escolher mais de um).'
+    : gsFunc==='Instrumentista' ? 'Marque quem toca; ao marcar, aparecem os instrumentos (pode escolher mais de um).' : 'Marque quem é líder de adoração.';
+  // quem já está marcado aparece primeiro; os demais abaixo, para incluir alguém novo
+  const listaF = [...lista].sort((a,b)=>(temG(b)-temG(a)) || a.nome.localeCompare(b.nome,'pt-BR'));
   const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
     +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Depois toque em Salvar.</p>'
-    +(lista.length?'<div class="card list">'+lista.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +(listaF.length?'<div class="card list">'+listaF.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +'<div class="btns" style="position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;justify-content:center"><button class="btn pri" data-gsfsalvar="1" style="box-shadow:0 6px 20px rgba(0,0,0,.25)">Salvar '+esc(gsFunc)+'</button></div>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
@@ -1322,6 +1325,7 @@ app.addEventListener('change', async e=>{
   const t = e.target;
   if(t.name === 'g-papel'){ const g = $('#g-perms'); if(g) g.hidden = t.value !== 'integrante'; return; }
   if(t.id === 'gs-func'){ gsFunc = t.value; render(); return; }
+  if(t.name === 'gs-pess'){ const d = app.querySelector('[data-subs="'+CSS.escape(t.value)+'"]'); if(d) d.hidden = !t.checked; return; }
   if(t.name === 'gs-sub' && t.checked){ const c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(t.dataset.k)+'"]'); if(c) c.checked = true; return; }
   if(t.name === 'g-func' && t.value === 'Vocal'){ const n = $('#g-naipe'); if(n) n.hidden = !t.checked; return; }
   if(t.name === 'g-func' && t.value === 'Instrumentista'){ const n = $('#g-instr'); if(n) n.hidden = !t.checked; return; }
