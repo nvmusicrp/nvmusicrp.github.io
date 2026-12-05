@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.14.2';
+const APP_VERSION = '2.14.3';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.14.3', data:'2026-12-05', itens:['Atualizações chegam na hora: o botão Atualizar busca a versão nova direto do servidor']},
   {versao:'2.14.2', data:'2026-12-05', itens:['Quem ficou marcado como Vocal e Instrumentista ao mesmo tempo volta a ter só o que a escala mostra']},
   {versao:'2.14.1', data:'2026-12-05', itens:['Instrumentistas já vêm marcados com os instrumentos que tocaram na escala, mesmo quem também canta']},
   {versao:'2.14.0', data:'2026-12-05', itens:['Funções no culto preenchidas pela escala: quem cantou é Vocal, quem tocou é Instrumentista (com os instrumentos que tocou) e quem liderou é Líder de adoração','O que o gestor já marcou não é alterado']},
@@ -791,7 +792,10 @@ function viewGestao(){
   const temG = e => gsFunc==='Instrumentista' ? e.funcs.some(f=>INSTR.includes(f)) : e.funcs.includes(gsFunc);
   const chipS = (k, val, on, txt) => '<label class="chip" style="display:inline-flex;gap:5px;align-items:center;margin:0;padding:4px 10px;font-size:13px"><input type="checkbox" name="gs-sub" data-k="'+esc(k)+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
   const linhaF = e => { const id = 'gp-'+e.k;
-    const info = gsFunc==='Instrumentista' ? '' : (e.func[gsFunc]||0)+'× na escala'+(gsFunc==='Líder de adoração'?' como líder':'');
+    const tocou = INSTR.filter(i=>e.func[i]);
+    const info = gsFunc==='Instrumentista' ? (e.func['Vocal']?'cantou '+e.func['Vocal']+'× na escala':'')
+      : gsFunc==='Vocal' && !e.func['Vocal'] && tocou.length ? 'nunca cantou na escala · tocou '+tocou.join(', ')
+      : (e.func[gsFunc]||0)+'× na escala'+(gsFunc==='Líder de adoração'?' como líder':'');
     const subs = gsFunc==='Vocal' ? NAIPES.map(n=>chipS(e.k, n, e.naipes.includes(n), n)).join('')
       : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, e.funcs.includes(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('') : '';
     return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr);align-items:start"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(temG(e)?' checked':'')+' style="width:22px;min-height:22px;margin:10px 0 0">'
@@ -1072,7 +1076,7 @@ async function verificarVersao(){
 function mostrarBanner(){
   let b = $('#upd'); if(!b){ b = document.createElement('div'); b.id = 'upd'; b.className = 'updbar'; document.querySelector('main').prepend(b); }
   b.innerHTML = '<span>Nova versão '+esc(novaVersao.versao)+' disponível</span><button class="btn pri" id="recarregar2">Atualizar</button>';
-  b.querySelector('button').onclick = ()=>location.reload();
+  b.querySelector('button').onclick = async ()=>{ try{ const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); const ks = await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){} location.reload(); };
 }
 
 /* ---------- Rotas ---------- */
@@ -1493,7 +1497,7 @@ async function entrar(u){
 }
 document.addEventListener('error', e => { if(e.target && e.target.matches && e.target.matches('img[data-somecapa]')) e.target.remove(); }, true);
 // Funciona sem internet: guarda o app no aparelho (os dados já ficam no cache do Firebase)
-if('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', ()=>navigator.serviceWorker.register('sw.js?v='+APP_VERSION).catch(()=>{}));
+if('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', ()=>navigator.serviceWorker.register('sw.js?v='+APP_VERSION, {updateViaCache:'none'}).catch(()=>{}));
 async function boot(){
   const temFirebase = CFG.firebase && CFG.firebase.apiKey && window.firebase;
   if(temFirebase){

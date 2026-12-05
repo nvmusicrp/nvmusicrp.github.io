@@ -1,7 +1,7 @@
 // Service worker: deixa o app abrir sem internet.
 // Arquivos do app: busca na rede primeiro (para receber atualizações) e usa a cópia guardada se estiver sem sinal.
 // Firebase SDK e fontes: usa a cópia guardada. Dados do banco: o próprio Firebase guarda no aparelho.
-const CACHE = 'nvmusic-app-1';
+const CACHE = 'nvmusic-app-2';
 const BASE = ['./', 'index.html', 'styles.css', 'app.js', 'importadores.js', 'config.js', 'manifest.webmanifest', 'icones/icone-192.png', 'capa.jpg'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (url.pathname.endsWith('/version.json')) return;            // sempre da rede
-    e.respondWith(fetch(req).then(res => {
+    // no-cache: sempre confere com o servidor (o GitHub Pages manda guardar por 10 min e atrasava as atualizações)
+    const rede = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' });
+    e.respondWith(fetch(rede).then(res => {
       if (res.ok && res.type === 'basic') { const c = res.clone(); caches.open(CACHE).then(k => k.put(req, c)); }
       return res;
     }).catch(async () => (await caches.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())));

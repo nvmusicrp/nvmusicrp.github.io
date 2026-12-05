@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.14.3 — 05/12/2026
+- Correção: o GitHub Pages manda o navegador guardar os arquivos por 10 minutos, e o app às vezes
+  continuava na versão antiga mesmo depois de "Atualizar". Agora o service worker sempre confere com o
+  servidor (`cache: 'no-cache'`, CACHE `nvmusic-app-2`) e o botão Atualizar limpa a cópia guardada.
+
 ## App 2.14.2 — 05/12/2026
 - Hoje ninguém é vocal e instrumentista ao mesmo tempo. Se alguém ficou marcado nos dois e a escala
   só mostra um deles, o app deixa só o da escala (e tira o naipe de quem não canta). Roda sozinho uma
