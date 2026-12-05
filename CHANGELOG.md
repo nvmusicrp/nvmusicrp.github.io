@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## App 2.14.0 — 05/12/2026
+- Funções no culto completadas pela escala (todo o histórico): Vocal 1/2/3 → Vocal; Teclado, Guitarra,
+  Violão, Baixo, Bateria → Instrumentista com esses instrumentos; líder → Líder de adoração.
+  Roda sozinho uma vez quando o gestor abre o app (marca `config/nomes.preenchidoEscala`) e só
+  completa quem ainda não tem função; o que o gestor marcou não muda. Botão "Completar pela escala"
+  em Gestão > Funções no culto para rodar de novo (ex.: depois de importar uma escala nova).
+
 ## App 2.13.1 — 05/12/2026
 - Gestão > Funções no culto: as opções de naipe só aparecem para quem está marcado como Vocal, e as
   de instrumento só para quem está marcado como Instrumentista (antes apareciam para todos).

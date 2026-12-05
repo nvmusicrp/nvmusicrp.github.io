@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.13.1';
+const APP_VERSION = '2.14.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.14.0', data:'2026-12-05', itens:['Funções no culto preenchidas pela escala: quem cantou é Vocal, quem tocou é Instrumentista (com os instrumentos que tocou) e quem liderou é Líder de adoração','O que o gestor já marcou não é alterado']},
   {versao:'2.13.1', data:'2026-12-05', itens:['Funções no culto: naipes só aparecem para quem está marcado como Vocal, e instrumentos só para quem está marcado como Instrumentista','Quem já tem a função aparece primeiro na lista']},
   {versao:'2.13.0', data:'2026-12-05', itens:['Funções no culto: Líder de adoração, Vocal e Instrumentista','Instrumentista escolhe um ou mais instrumentos; vocalista, um ou mais naipes']},
   {versao:'2.12.0', data:'2026-12-03', itens:['Permissões no app: o gestor pode dar a um integrante uma ou mais permissões extras: montar a escala, gerenciar músicas, gerenciar acessos e editar avisos','O robô do Telegram respeita as mesmas permissões']},
@@ -110,7 +111,7 @@ let papel = '', authUser = null, membro = null, fase = 'carregando';   // fase: 
 let membros = [], pedidos = [], meta = null, acessoCfg = null, novaVersao = null;
 let tgCfg = null, tgMeu = null, tgLig = [], tgCodigo = '', notifTxt = {}, notifEnviando = '';   // Telegram: robô, minha ligação, ligações (escalador), código gerado
 let imp = {aba:'escala', dados:null, arquivo:'', erro:'', opcoes:{avisos:true, criar:true, membros:false}};
-let cultos = [], reps = {}, confs = [], config = null, acervo = [], nomesCfg = null;   // nomesCfg = config/nomes: nomes da escala que são a mesma pessoa
+let cultos = [], reps = {}, confs = [], config = null, acervo = [], nomesCfg = null, nomesLido = false, preenchendo = false;   // nomesCfg = config/nomes: nomes da escala que são a mesma pessoa
 let fotos = {}, fotoAlvo = '';
 // Leituras do banco (plano grátis = 50 mil/dia): ao vivo só o período recente; histórico e acervo
 // vêm do cache do aparelho e vão ao servidor no máximo 1 vez por semana.
@@ -805,6 +806,7 @@ function viewGestao(){
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
     +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Depois toque em Salvar.</p>'
     +(listaF.length?'<div class="card list">'+listaF.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>'
     +'<div class="btns" style="position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;justify-content:center"><button class="btn pri" data-gsfsalvar="1" style="box-shadow:0 6px 20px rgba(0,0,0,.25)">Salvar '+esc(gsFunc)+'</button></div>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
@@ -857,7 +859,7 @@ function viewGestaoPessoa(k){
     +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
     +'<h2>Mesma pessoa com outro nome</h2>'+blocoJuntar(e);
 }
-async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, naipes:atual.naipes||{}, ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
+async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, naipes:atual.naipes||{}, ...(atual.preenchidoEscala?{preenchidoEscala:atual.preenchidoEscala}:{}), ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
 const LIBS = {xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', pdf:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', pdfWorker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js', zip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'};
 const carregados = {};
@@ -1081,7 +1083,22 @@ function botaoTopo(){
   d.innerHTML = '<button class="btn" id="topo" type="button">↑ Voltar ao início</button>';
   const nota = app.querySelector(':scope > .note'); nota ? app.insertBefore(d, nota) : app.appendChild(d);
 }
-function render(){ renderTela(); botaoTopo(); }
+function render(){ renderTela(); botaoTopo(); preencherAuto(); }
+// Funções no culto a partir da escala: todo mundo que já foi escalado é músico (vocal e/ou instrumentista).
+// Só completa quem ainda não tem função definida; o que o gestor já marcou nunca é trocado.
+function funcoesPelaEscala(){
+  const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; let n = 0;
+  for(const e of equipe()){ if((funcoes[e.k]||[]).length) continue;
+    const f = FUNC_EQ.filter(x=>e.func[x]); if(f.length){ funcoes[e.k] = f; n++; } }
+  return {funcoes, n};
+}
+async function completarPelaEscala(manual){
+  if(preenchendo) return; preenchendo = true;
+  try{ const {funcoes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, preenchidoEscala:Date.now()}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
+  catch(e){ console.error(e); } finally{ preenchendo = false; }
+}
+// Uma vez só, quando o gestor abre o app com o histórico carregado
+function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && !preenchendo && !(nomesCfg && nomesCfg.preenchidoEscala)) completarPelaEscala(false); }
 function renderTela(){
   const r = route();
   const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
@@ -1167,6 +1184,7 @@ app.addEventListener('click', async e=>{
     for(const n of o.nomes.concat(o.nome)) if(slug(n) && slug(n) !== slug(e.nome)) mesmos[slug(n)] = e.nome;
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
+  if(b.dataset.completar && pode('acessos')){ if(hist.estado !== 'ok'){ toast('Carregando o histórico, tente em instantes'); carregarHistorico(); return; } await completarPelaEscala(true); return; }
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
   if(b.dataset.gsfsalvar && pode('acessos')){
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};
@@ -1412,7 +1430,7 @@ function assinar(){
   if(pode('musicas')) on(db.collection('acervo'), s=>{ acervo = s.docs.map(d=>({id:d.id, ...d.data()})); acervoEstado = 'ok'; re(); }, 'acervo');   // quem edita o acervo vê ao vivo
 
   on(db.doc('config/geral'), s=>{ config = s.exists ? s.data() : null; re(); }, 'config');
-  on(db.doc('config/nomes'), s=>{ nomesCfg = s.exists ? s.data() : null; re(); }, 'config/nomes');
+  on(db.doc('config/nomes'), s=>{ nomesCfg = s.exists ? s.data() : null; nomesLido = true; re(); }, 'config/nomes');
   on(db.doc('meta/app'), s=>{
     if(!s.exists && isAdmin){ meta = {schema:SCHEMA_VERSION}; db.doc('meta/app').set({schema:SCHEMA_VERSION, versaoApp:APP_VERSION, em:Date.now()}).catch(()=>{}); }
     else meta = s.exists ? s.data() : {schema:SCHEMA_VERSION};
