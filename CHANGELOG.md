@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.14.1 — 05/12/2026
+- "Completar pela escala" agora completa por grupo: quem tinha função marcada (ex.: só Vocal) mas já
+  tocou na escala ganha os instrumentos que tocou (e vice-versa). Só acrescenta em grupo vazio; não
+  troca o que o gestor marcou dentro do grupo. Roda sozinho mais uma vez (`preenchidoVersao: 2`).
+
 ## App 2.14.0 — 05/12/2026
 - Funções no culto completadas pela escala (todo o histórico): Vocal 1/2/3 → Vocal; Teclado, Guitarra,
   Violão, Baixo, Bateria → Instrumentista com esses instrumentos; líder → Líder de adoração.
