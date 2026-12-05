@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.14.2 — 05/12/2026
+- Hoje ninguém é vocal e instrumentista ao mesmo tempo. Se alguém ficou marcado nos dois e a escala
+  só mostra um deles, o app deixa só o da escala (e tira o naipe de quem não canta). Roda sozinho uma
+  vez (`preenchidoVersao: 3`) e também no botão "Completar pela escala".
+
 ## App 2.14.1 — 05/12/2026
 - "Completar pela escala" agora completa por grupo: quem tinha função marcada (ex.: só Vocal) mas já
   tocou na escala ganha os instrumentos que tocou (e vice-versa). Só acrescenta em grupo vazio; não

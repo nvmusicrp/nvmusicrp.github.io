@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.14.1';
+const APP_VERSION = '2.14.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.14.2', data:'2026-12-05', itens:['Quem ficou marcado como Vocal e Instrumentista ao mesmo tempo volta a ter só o que a escala mostra']},
   {versao:'2.14.1', data:'2026-12-05', itens:['Instrumentistas já vêm marcados com os instrumentos que tocaram na escala, mesmo quem também canta']},
   {versao:'2.14.0', data:'2026-12-05', itens:['Funções no culto preenchidas pela escala: quem cantou é Vocal, quem tocou é Instrumentista (com os instrumentos que tocou) e quem liderou é Líder de adoração','O que o gestor já marcou não é alterado']},
   {versao:'2.13.1', data:'2026-12-05', itens:['Funções no culto: naipes só aparecem para quem está marcado como Vocal, e instrumentos só para quem está marcado como Instrumentista','Quem já tem a função aparece primeiro na lista']},
@@ -1091,21 +1092,28 @@ function render(){ renderTela(); botaoTopo(); preencherAuto(); }
 // mostra que ela já fez isso, acrescenta. Ex.: marcada só como Vocal, mas já tocou guitarra → ganha Guitarra.
 const GRUPO_DE = f => INSTR.includes(f) ? 'Instrumentista' : f;
 function funcoesPelaEscala(){
-  const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; let n = 0;
+  const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; let n = 0;
   for(const e of equipe()){
-    const atual = funcoes[e.k] || [], grupos = new Set(atual.map(GRUPO_DE));
-    const add = FUNC_EQ.filter(x => e.func[x] && !atual.includes(x) && !grupos.has(GRUPO_DE(x)));
-    if(add.length){ funcoes[e.k] = FUNC_EQ.filter(x => atual.includes(x) || add.includes(x)); n++; }
+    const antes = funcoes[e.k] || [], grupos = new Set(antes.map(GRUPO_DE));
+    const add = FUNC_EQ.filter(x => e.func[x] && !antes.includes(x) && !grupos.has(GRUPO_DE(x)));
+    let novo = FUNC_EQ.filter(x => antes.includes(x) || add.includes(x));
+    // Hoje quem canta não toca e vice-versa: se ficou marcado nos dois e a escala só mostra um, fica o da escala
+    const cantou = !!e.func['Vocal'], tocou = INSTR.some(i=>e.func[i]);
+    if(novo.includes('Vocal') && novo.some(f=>INSTR.includes(f)) && cantou !== tocou){
+      novo = cantou ? novo.filter(f=>!INSTR.includes(f)) : novo.filter(f=>f!=='Vocal');
+      if(!cantou) delete naipes[e.k];
+    }
+    if(novo.join() !== antes.join()){ if(novo.length) funcoes[e.k] = novo; else delete funcoes[e.k]; n++; }
   }
-  return {funcoes, n};
+  return {funcoes, naipes, n};
 }
 async function completarPelaEscala(manual){
   if(preenchendo) return; preenchendo = true;
-  try{ const {funcoes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, preenchidoEscala:Date.now(), preenchidoVersao:2}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
+  try{ const {funcoes, naipes, n} = funcoesPelaEscala(); await salvarNomesCfg({funcoes, naipes, preenchidoEscala:Date.now(), preenchidoVersao:3}); if(manual || n) toast(n ? n+' pessoas completadas pela escala' : 'Todos já têm função'); }
   catch(e){ console.error(e); } finally{ preenchendo = false; }
 }
 // Uma vez só, quando o gestor abre o app com o histórico carregado
-function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && !preenchendo && ((nomesCfg && nomesCfg.preenchidoVersao) || 0) < 2) completarPelaEscala(false); }
+function preencherAuto(){ if(isAdmin && nomesLido && hist.estado === 'ok' && !preenchendo && ((nomesCfg && nomesCfg.preenchidoVersao) || 0) < 3) completarPelaEscala(false); }
 function renderTela(){
   const r = route();
   const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
