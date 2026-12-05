@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## App 2.13.0 — 05/12/2026
+- Funções no culto agrupadas em **Líder de adoração**, **Vocal** e **Instrumentista**.
+- Instrumentista: escolhe um ou mais instrumentos (Teclado, Guitarra, Violão, Baixo, Bateria), com
+  quantas vezes já tocou cada um na escala. Vocal: um ou mais naipes (Soprano, Contralto, Tenor, Barítono).
+- `config/nomes.naipes[slug]` passa a ser lista; o app ainda lê o formato antigo (texto) sem migração.
+  Os instrumentos continuam gravados em `config/nomes.funcoes[slug]` (os filtros da aba Membros seguem iguais).
+
 ## App 2.12.0 + Robô 3.8 — 03/12/2026
 - Permissões no app combináveis: além do perfil (Gestor do App / Integrante / Consulta), o gestor marca
   para um integrante quantas permissões extras quiser: **Montar a escala**, **Gerenciar músicas**,

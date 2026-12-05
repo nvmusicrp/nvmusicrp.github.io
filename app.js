@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.12.0';
+const APP_VERSION = '2.13.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.13.0', data:'2026-12-05', itens:['Funções no culto: Líder de adoração, Vocal e Instrumentista','Instrumentista escolhe um ou mais instrumentos; vocalista, um ou mais naipes']},
   {versao:'2.12.0', data:'2026-12-03', itens:['Permissões no app: o gestor pode dar a um integrante uma ou mais permissões extras: montar a escala, gerenciar músicas, gerenciar acessos e editar avisos','O robô do Telegram respeita as mesmas permissões']},
   {versao:'2.11.0', data:'2026-12-03', itens:['Gestão separada em "Funções no culto" e "Permissões no app"','Funções no culto: escolha a função e marque várias pessoas de uma vez (com naipe para Vocal)']},
   {versao:'2.10.3', data:'2026-12-03', itens:['Funções das pessoas: só valem as que o gestor definiu na Gestão (nada vem automático da escala)']},
@@ -497,8 +498,12 @@ function viewLideres(){
 }
 /* ---------- Membros (todos que servem no ministério) ---------- */
 const NAIPES = ['Soprano','Contralto','Tenor','Barítono'];
-// Funções em texto, com o naipe junto do Vocal: "Vocal (Tenor) · Violão"
-const funcsTxt = (e, lista) => (lista||e.funcs).map(f => f==='Vocal' && e.naipe ? 'Vocal ('+e.naipe+')' : f).join(' · ');
+const INSTR = ['Teclado','Guitarra','Violão','Baixo','Bateria'];   // instrumentos da escala; um músico pode tocar vários
+const GRUPOS = ['Líder de adoração','Vocal','Instrumentista'];     // o que se atribui na Gestão
+// naipes eram texto (um só) até a 2.12; agora são lista (um vocalista pode fazer vários)
+const naipesDe = v => Array.isArray(v) ? v.filter(n=>NAIPES.includes(n)) : v ? [v] : [];
+// Funções em texto: "Vocal (Tenor/Barítono) · Guitarra · Violão"
+const funcsTxt = (e, lista) => (lista||e.funcs).map(f => f==='Vocal' && e.naipes.length ? 'Vocal ('+e.naipes.join('/')+')' : f).join(' · ');
 const FUNC_EQ = ['Líder de adoração','Vocal','Teclado','Guitarra','Violão','Baixo','Bateria'];
 function equipe(){
   // apelidos (só o escalador lê os cadastros): juntam nomes diferentes da mesma pessoa
@@ -523,7 +528,7 @@ function equipe(){
   const hoje = today();
   return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
     return {...e, nomes:[...e.nomes], lista:cs, prox:cs.filter(x=>(x.c.data||'')>=hoje), feitos:cs.filter(x=>(x.c.data||'')<hoje),
-      decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)), naipe:((nomesCfg && nomesCfg.naipes) || {})[e.k] || '',
+      decl:(decl[e.k]||[]).filter(f=>FUNC_EQ.includes(f)), naipes:naipesDe(((nomesCfg && nomesCfg.naipes) || {})[e.k]),
       funcs:FUNC_EQ.filter(f=>(decl[e.k]||[]).includes(f))}; })   // só o gestor define as funções (não vem da escala)
     .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
@@ -570,7 +575,7 @@ function viewPessoa(k){
 
     +'<div class="stats"><div class="stat"><b>'+e.feitos.length+'</b><span>'+(e.feitos.length===1?'culto servido':'cultos servidos')+'</span></div><div class="stat"><b>'+e.prox.length+'</b><span>'+(e.prox.length===1?'próxima escala':'próximas escalas')+'</span></div><div class="stat"><b>'+(desde?esc(desde.replace(/^\d+ /,'')):'—')+'</b><span>na escala desde</span></div></div>'
     +(meses.length?'<h2>Vezes escalado por mês</h2><div class="card" style="padding:6px 14px"><table><tbody>'+meses.map(m=>'<tr><td'+(m===mesAtual?' style="font-weight:700"':'')+'>'+esc(mesNome(m))+(m===mesAtual?' · este mês':'')+'</td><td style="width:40%"><span style="display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.75;width:'+Math.round(porMes[m]/maxMes*100)+'%"></span></td><td class="n">'+porMes[m]+'</td></tr>').join('')+'</tbody></table></div>':'')
-    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f==='Vocal'&&e.naipe?'Vocal ('+e.naipe+')':f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
+    +(e.funcs.length?'<h2>Funções</h2><div class="chips" style="margin:0">'+e.funcs.map(f=>'<span class="chip" style="cursor:default">'+esc(f==='Vocal'&&e.naipes.length?'Vocal ('+e.naipes.join('/')+')':f)+(e.func[f]?' · '+e.func[f]+'×':'')+'</span>').join('')+'</div>':'')
     +(e.func['Líder de adoração']||pode('acessos')?'<div class="btns">'+(e.func['Líder de adoração']?'<a class="btn" href="#lider-'+esc(slug((e.lista.find(x=>x.f.includes('Líder de adoração'))||{c:{}}).c.lider||e.nome))+'">Repertórios e tons como líder de adoração →</a>':'')+(pode('acessos')?'<a class="btn" href="#gestao-'+esc(e.k)+'">Editar funções e acesso</a>':'')+'</div>':'')
     +(e.prox.length?'<h2>Próximas escalas</h2><div class="card list">'+e.prox.map(linha).join('')+'</div>':'')
     +(ultimos.length?'<h2>Últimos cultos</h2><div class="card list">'+ultimos.map(linha).join('')+'</div>':'');
@@ -770,7 +775,7 @@ function viewConta(){
     +'<h2>Sobre o app</h2><p class="sub" style="margin-top:-6px">Versão '+APP_VERSION+'</p><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
 }
 /* ---------- Gestão de acessos (escalador): funções no ministério + perfil no app ---------- */
-let gsQ = '', gsV = 'funcoes', gsFunc = 'Vocal';
+let gsQ = '', gsV = 'funcoes', gsFunc = 'Vocal';   // gsFunc: um de GRUPOS
 const DESC_PAPEL = {escalador:'Monta a escala e mexe em tudo', integrante:'Confirma presença; publica o repertório quando é líder de adoração', consulta:'Só consulta'};
 function viewGestao(){
   const todos = equipe(), q = norm(gsQ);
@@ -779,15 +784,23 @@ function viewGestao(){
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
     +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.cad?esc(e.cad.id)+(tgLig.includes(e.cad.id)?' · Telegram ✓':''):'<span class="mini">sem acesso ao app</span>')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?(PAPEIS[e.cad.papel]||e.cad.papel)+(e.cad.papel==='integrante'&&permsDe(e.cad).length?' +'+permsDe(e.cad).length:''):'Sem acesso')+'</span></a>';
-  const qtd = e => e.func[gsFunc] || 0;
-  const linhaF = e => '<label class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;cursor:pointer"><input type="checkbox" name="gs-pess" value="'+esc(e.k)+'"'+(e.funcs.includes(gsFunc)?' checked':'')+' style="width:22px;min-height:22px;margin:0">'+av(e.nome)
-    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(qtd(e)?qtd(e)+'× na escala':'<span class="mini">0× na escala</span>')+'</div></div>'
-    +(gsFunc==='Vocal'?'<select name="gs-naipe" data-k="'+esc(e.k)+'" aria-label="Naipe de '+esc(e.nome)+'" style="width:auto;min-height:36px;padding:4px 8px"><option value="">Naipe</option>'+NAIPES.map(n=>'<option'+(e.naipe===n?' selected':'')+'>'+n+'</option>').join('')+'</select>':'<span></span>')+'</label>';
-  const comF = todos.filter(e=>e.funcs.includes(gsFunc)).length;
+  const temG = e => gsFunc==='Instrumentista' ? e.funcs.some(f=>INSTR.includes(f)) : e.funcs.includes(gsFunc);
+  const chipS = (k, val, on, txt) => '<label class="chip" style="display:inline-flex;gap:5px;align-items:center;margin:0;padding:4px 10px;font-size:13px"><input type="checkbox" name="gs-sub" data-k="'+esc(k)+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
+  const linhaF = e => { const id = 'gp-'+e.k;
+    const info = gsFunc==='Instrumentista' ? '' : (e.func[gsFunc]||0)+'× na escala'+(gsFunc==='Líder de adoração'?' como líder':'');
+    const subs = gsFunc==='Vocal' ? NAIPES.map(n=>chipS(e.k, n, e.naipes.includes(n), n)).join('')
+      : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, e.funcs.includes(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('') : '';
+    return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr);align-items:start"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(temG(e)?' checked':'')+' style="width:22px;min-height:22px;margin:10px 0 0">'
+      +'<label for="'+esc(id)+'" style="margin:0;cursor:pointer">'+av(e.nome)+'</label>'
+      +'<div><label for="'+esc(id)+'" style="margin:0;cursor:pointer;font-weight:inherit"><div class="t">'+esc(e.nome)+'</div>'+(info?'<div class="d">'+info+'</div>':'')+'</label>'
+      +(subs?'<div class="chips" style="margin:6px 0 0;gap:6px">'+subs+'</div>':'')+'</div></div>'; };
+  const comF = todos.filter(temG).length;
+  const dica = gsFunc==='Vocal' ? 'Marque os vocalistas e os naipes que cada um faz (pode ser mais de um).'
+    : gsFunc==='Instrumentista' ? 'Marque os músicos e os instrumentos que cada um toca (pode ser mais de um).' : 'Marque quem é líder de adoração.';
   const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+FUNC_EQ.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
-    +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. Marque ou desmarque e toque em Salvar.</p>'
+    +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Depois toque em Salvar.</p>'
     +(lista.length?'<div class="card list">'+lista.map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +'<div class="btns" style="position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;justify-content:center"><button class="btn pri" data-gsfsalvar="1" style="box-shadow:0 6px 20px rgba(0,0,0,.25)">Salvar '+esc(gsFunc)+'</button></div>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
@@ -819,9 +832,13 @@ function viewGestaoPessoa(k){
   return '<a class="back" href="#gestao">← Gestão</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
     +'<h2>Funções no culto</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
-    +'<div class="chips" style="margin:0">'+FUNC_EQ.map(f=>chk('g-func', f, marcadas.includes(f), f+(e.func[f]?' · '+e.func[f]+'×':''))).join('')+'</div>'
-    +'<div id="g-naipe"'+(marcadas.includes('Vocal')?'':' hidden')+'><label style="margin-top:14px">Naipe vocal</label><div class="chips" style="margin:0">'
-      +NAIPES.map(n=>chk('g-naipe', n, e.naipe===n, n, 'radio')).join('')+chk('g-naipe', '', !e.naipe, 'Não definido', 'radio')+'</div></div>'
+    +'<div class="chips" style="margin:0">'+chk('g-func','Líder de adoração', marcadas.includes('Líder de adoração'), 'Líder de adoração'+(e.func['Líder de adoração']?' · '+e.func['Líder de adoração']+'×':''))
+      +chk('g-func','Vocal', marcadas.includes('Vocal'), 'Vocal'+(e.func['Vocal']?' · '+e.func['Vocal']+'×':''))
+      +chk('g-func','Instrumentista', marcadas.some(f=>INSTR.includes(f)), 'Instrumentista')+'</div>'
+    +'<div id="g-naipe"'+(marcadas.includes('Vocal')?'':' hidden')+'><label style="margin-top:14px">Naipe vocal <span class="mini">(pode marcar mais de um)</span></label><div class="chips" style="margin:0">'
+      +NAIPES.map(n=>chk('g-naipe', n, e.naipes.includes(n), n)).join('')+'</div></div>'
+    +'<div id="g-instr"'+(marcadas.some(f=>INSTR.includes(f))?'':' hidden')+'><label style="margin-top:14px">Instrumento <span class="mini">(pode marcar mais de um)</span></label><div class="chips" style="margin:0">'
+      +INSTR.map(i=>chk('g-instr', i, marcadas.includes(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('')+'</div></div>'
     +'<p class="sem">O número ao lado mostra quantas vezes a pessoa já esteve na escala nessa função.</p></div>'
     +'<h2>Permissões no app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
@@ -1150,18 +1167,26 @@ app.addEventListener('click', async e=>{
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
   if(b.dataset.gsfsalvar && pode('acessos')){
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};
+    const semInstr = [];
     for(const x of app.querySelectorAll('input[name=gs-pess]')){
-      const k = x.value, atual = (funcoes[k]||[]).filter(f=>f!==gsFunc);
-      const novo = x.checked ? FUNC_EQ.filter(f=>atual.includes(f)||f===gsFunc) : atual;
+      const k = x.value, subs = [...app.querySelectorAll('input[name=gs-sub][data-k="'+CSS.escape(k)+'"]:checked')].map(y=>y.value);
+      const tira = gsFunc==='Instrumentista' ? INSTR : [gsFunc];
+      const atual = (funcoes[k]||[]).filter(f=>!tira.includes(f));
+      const poe = !x.checked ? [] : gsFunc==='Instrumentista' ? subs : [gsFunc];
+      if(x.checked && gsFunc==='Instrumentista' && !subs.length){ semInstr.push((equipe().find(z=>z.k===k)||{}).nome||k); continue; }
+      const novo = FUNC_EQ.filter(f=>atual.includes(f)||poe.includes(f));
       if(novo.length) funcoes[k] = novo; else delete funcoes[k];
-      if(gsFunc==='Vocal'){ const sel = app.querySelector('select[name=gs-naipe][data-k="'+CSS.escape(k)+'"]'); const nv = x.checked && sel ? sel.value : '';
-        if(nv) naipes[k] = nv; else delete naipes[k]; }
+      if(gsFunc==='Vocal'){ if(x.checked && subs.length) naipes[k] = NAIPES.filter(n=>subs.includes(n)); else delete naipes[k]; }
     }
+    if(semInstr.length){ toast('Escolha o instrumento de: '+semInstr.join(', ')); return; }
     b.disabled = true; const ok = await guarded(()=>salvarNomesCfg({funcoes, naipes})); b.disabled = false;
     if(ok) toast(gsFunc+': salvo'); return; }
   if(b.dataset.gsalvar && pode('acessos')){ const e = equipe().find(x=>x.k===b.dataset.gsalvar); if(!e) return;
-    const funcs = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
-    const naipe = funcs.includes('Vocal') ? ((app.querySelector('input[name=g-naipe]:checked')||{}).value || '') : '';
+    const marc = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
+    const instr = marc.includes('Instrumentista') ? [...app.querySelectorAll('input[name=g-instr]:checked')].map(x=>x.value) : [];
+    if(marc.includes('Instrumentista') && !instr.length){ toast('Escolha pelo menos um instrumento'); return; }
+    const funcs = FUNC_EQ.filter(f=>marc.includes(f)||instr.includes(f));
+    const naipeL = funcs.includes('Vocal') ? [...app.querySelectorAll('input[name=g-naipe]:checked')].map(x=>x.value) : [];
     const papelN = (app.querySelector('input[name=g-papel]:checked')||{}).value || 'integrante';
     const apelidos = ($('#g-apelidos').value||'').split(',').map(x=>x.trim()).filter(x=>x && norm(x)!==norm(e.nome));
     const m = e.cad, emailN = m ? m.id : (($('#g-email')||{}).value||'').trim().toLowerCase();
@@ -1175,7 +1200,7 @@ app.addEventListener('click', async e=>{
     else if(emailN) lote.push({path:'membros/'+emailN, data:{nome:e.nome, papel:papelN, email:emailN, apelidos, permissoes, em:Date.now()}}, {path:'pedidos/'+emailN, apagar:true});
     b.disabled = true;
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}; if(funcs.length) funcoes[e.k] = funcs; else delete funcoes[e.k];
-    const naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; if(naipe) naipes[e.k] = naipe; else delete naipes[e.k];
+    const naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; if(naipeL.length) naipes[e.k] = naipeL; else delete naipes[e.k];
     const ok = await guarded(async()=>{ await salvarNomesCfg({funcoes, naipes}); if(lote.length) await gravarLote(lote); });
     b.disabled = false;
     if(ok) toast(!m && emailN ? 'Acesso liberado para '+e.nome : !m ? 'Funções salvas (sem acesso ao app)' : 'Salvo');
@@ -1297,8 +1322,10 @@ app.addEventListener('change', async e=>{
   const t = e.target;
   if(t.name === 'g-papel'){ const g = $('#g-perms'); if(g) g.hidden = t.value !== 'integrante'; return; }
   if(t.id === 'gs-func'){ gsFunc = t.value; render(); return; }
-  if(t.name === 'gs-naipe' && t.value){ const c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(t.dataset.k)+'"]'); if(c) c.checked = true; return; }
+  if(t.name === 'gs-sub' && t.checked){ const c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(t.dataset.k)+'"]'); if(c) c.checked = true; return; }
   if(t.name === 'g-func' && t.value === 'Vocal'){ const n = $('#g-naipe'); if(n) n.hidden = !t.checked; return; }
+  if(t.name === 'g-func' && t.value === 'Instrumentista'){ const n = $('#g-instr'); if(n) n.hidden = !t.checked; return; }
+  if((t.name === 'g-naipe' || t.name === 'g-instr') && t.checked){ const c = app.querySelector('input[name=g-func][value="'+(t.name==='g-naipe'?'Vocal':'Instrumentista')+'"]'); if(c) c.checked = true; return; }
   if(t.id === 'impfile' && t.files && t.files[0]){ processarArquivo(t.files[0]); return; }
   if(t.id === 'optAvisos'){ imp.opcoes.avisos = t.checked; return; }
   if(t.id === 'optCriar'){ imp.opcoes.criar = t.checked; render(); return; }
