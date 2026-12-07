@@ -118,7 +118,11 @@ put('telegramCodigos/CODIGOANDR01', { email: 'andre@exemplo.com', criado: Date.n
 let out = await texto(111, '/start CODIGOCAIO01');
 assert.equal(ler('telegram/caio@exemplo.com').chatId, 111); assert.ok(!banco.has('telegramCodigos/CODIGOCAIO01'));
 assert.match(msgs(out)[0].text, /Pronto, Caio/);
-await texto(555, '/start CODIGODONO01'); await texto(222, '/start CODIGOANDR01');
+await texto(555, '/start CODIGODONO01');
+{ const o = await texto(222, '/start CODIGOANDR01');
+  const aviso = msgs(o).find(m => m.chat_id === 555);
+  assert.ok(aviso && /André Souza<\/b> conectou o Telegram/.test(aviso.text), 'gestor avisado quando alguém conecta');
+  assert.ok(!msgs(o).some(m => m.chat_id === 111 && /conectou o Telegram/.test(m.text)), 'integrante não recebe esse aviso'); }
 assert.equal(tokensEmitidos, 1, 'token do Google reaproveitado');
 
 // 3) comandos

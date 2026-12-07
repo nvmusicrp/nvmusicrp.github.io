@@ -148,10 +148,17 @@ export async function tratarUpdate(u, ctx) {
     const d = N.destinatarios(membros, telegram).lista.find(x => x.email === email);
     const { cultos, reps } = await cultosFuturos(ctx);
     ctx.log('conectado', email);
-    return responder(N.textoBoasVindas(d, cultos, reps, ctx.app));
+    await responder(N.textoBoasVindas(d, cultos, reps, ctx.app));
+    // avisa os gestores (e quem cuida dos acessos) que a pessoa passou a receber os avisos
+    const nome = (d && d.nome) || (membros.find(m => m.id === email) || {}).nome || email;
+    for (const g of N.destinatarios(membros, telegram).lista.filter(x => N.temPerm(x, 'acessos') && x.chatId !== chatId))
+      await enviar(ctx, g.chatId, '📲 <b>' + N.h(nome) + '</b> conectou o Telegram e já recebe os avisos.');
+    return;
   }
   if (cmd === 'parar' || cmd === 'stop') {
     for (const t of telegram.filter(t => t.chatId === chatId)) await ctx.fs.del('telegram/' + t.id);
+    if (meu) for (const g of dest.lista.filter(x => N.temPerm(x, 'acessos') && x.chatId !== chatId))
+      await enviar(ctx, g.chatId, '🔕 <b>' + N.h(meu.nome || meu.email) + '</b> desligou o Telegram e não recebe mais os avisos.');
     return responder(N.TEXTO_PAROU);
   }
   if (!meu) return responder(N.TEXTO_AJUDA);

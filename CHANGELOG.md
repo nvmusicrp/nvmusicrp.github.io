@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## Robô 3.9 — 07/12/2026
+- Quando alguém conecta o Telegram (/start com o código do app), os gestores e quem tem "Gerenciar
+  acessos" recebem: "📲 Fulano conectou o Telegram e já recebe os avisos". Ao usar /parar: "🔕 … desligou".
+- (Já existia) Primeiro acesso ao app cria um pedido, e os mesmos recebem o aviso com os botões
+  Integrante / Consulta / Recusar.
+
 ## App 2.15.1 — 07/12/2026
 - Gestão > Permissões no app: cada pessoa mostra "Telegram ✓" ou "sem Telegram", e um resumo de quantas
   já conectaram. Na página da pessoa: "Telegram conectado" ou "não conectado" com a instrução.
