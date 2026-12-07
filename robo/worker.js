@@ -872,7 +872,7 @@ function tecladoPedido(email) {
 function textoAjuda(papel) {
   let t = "<b>Comandos</b>\n/proximos \u2014 seus pr\xF3ximos cultos\n/escala \u2014 pr\xF3ximos cultos com a banda\n/repertorio \u2014 repert\xF3rio do pr\xF3ximo culto\n/confirmar \u2014 confirmar presen\xE7a\n/musica nome \u2014 procurar no acervo (tom)\n/avisos \u2014 hor\xE1rios e prazos\n/parar \u2014 deixar de receber";
   if (papel === "escalador" || papel === "integrante") t += "\n\n<b>Gestor do App e l\xEDder de adora\xE7\xE3o do culto</b>\n/aviso 06/12 noite texto \u2014 mensagem para a banda\n/lembrar 06/12 noite \u2014 lembrete com hor\xE1rio e repert\xF3rio\n/pendentes 06/12 noite \u2014 quem n\xE3o confirmou (bot\xE3o Cobrar)";
-  if (papel === "escalador") t += "\n\n<b>S\xF3 gestor do app</b>\n/aviso texto \u2014 mensagem para todos\n/trocar 06/12 noite Teclado Nome \u2014 muda a escala e avisa\n/rodar \u2014 verifica os avisos agora\n/backup \u2014 recebe o backup do app";
+  if (papel === "escalador") t += "\n\n<b>S\xF3 gestor do app</b>\n/aviso texto \u2014 mensagem para todos\n/trocar 06/12 noite Teclado Nome \u2014 muda a escala e avisa\n/rodar \u2014 verifica os avisos agora\n/backup \u2014 recebe o backup do app\n/conectados \u2014 quem j\xE1 conectou o Telegram";
   if (papel === "escalador" || papel === "integrante") t += "\n\n<b>L\xEDder de adora\xE7\xE3o:</b> para publicar o repert\xF3rio, mande aqui a lista como no WhatsApp:\n<code>Repert\xF3rio domingo noite\n1. M\xFAsica \u2014 D\n2. Outra m\xFAsica \u2014 E\nhttps://link-da-playlist</code>";
   return t;
 }
@@ -1540,6 +1540,14 @@ async function tratarUpdate(u, ctx) {
       await ctx.fs.set("cultos/" + id, doc);
       const r = await rodadaAvisos(ctx, { semEspera: true, fila: false });
       return responder("\u2705 <b>" + h(tituloDe(c)) + "</b> \xB7 " + dataCurta(c.data) + "\n" + h(pos) + ": " + h(antes || "\u2014") + " \u2192 <b>" + h(nome === "-" ? "ningu\xE9m" : nome) + "</b>\nAvisos enviados: " + r.enviados + ".");
+    }
+    case "conectados": {
+      if (!temPerm(meu, "acessos")) return responder("S\xF3 o gestor do app v\xEA essa lista.");
+      const lig = new Set(telegram.map((t) => t.id));
+      const nome = (m) => m.nome || m.id;
+      const com = membros.filter((m) => lig.has(m.id)).map(nome).sort((a, b) => a.localeCompare(b, "pt-BR"));
+      const sem = membros.filter((m) => !lig.has(m.id)).map(nome).sort((a, b) => a.localeCompare(b, "pt-BR"));
+      return responder("\u{1F4F2} <b>Conectados ao Telegram (" + com.length + " de " + membros.length + ")</b>\n" + (com.length ? com.map((n) => "\u2022 " + h(n)).join("\n") : "\u2014 ningu\xE9m ainda") + (sem.length ? "\n\n\u{1F515} <b>Ainda sem Telegram (" + sem.length + ")</b>\n" + sem.map((n) => "\u2022 " + h(n)).join("\n") + '\n\nPara conectar: no app, Minha conta \u2192 "Conectar Telegram".' : ""));
     }
     case "backup": {
       if (meu.papel !== "escalador") return responder("S\xF3 o gestor do app recebe o backup.");

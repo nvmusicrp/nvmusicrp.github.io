@@ -244,6 +244,17 @@ export async function tratarUpdate(u, ctx) {
       const r = await rodadaAvisos(ctx, { semEspera: true, fila: false });
       return responder('✅ <b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.dataCurta(c.data) + '\n' + N.h(pos) + ': ' + N.h(antes || '—') + ' → <b>' + N.h(nome === '-' ? 'ninguém' : nome) + '</b>\nAvisos enviados: ' + r.enviados + '.');
     }
+    case 'conectados': {
+      if (!N.temPerm(meu, 'acessos')) return responder('Só o gestor do app vê essa lista.');
+      const lig = new Set(telegram.map(t => t.id));
+      const nome = m => m.nome || m.id;
+      const com = membros.filter(m => lig.has(m.id)).map(nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      const sem = membros.filter(m => !lig.has(m.id)).map(nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      return responder('📲 <b>Conectados ao Telegram (' + com.length + ' de ' + membros.length + ')</b>\n'
+        + (com.length ? com.map(n => '• ' + N.h(n)).join('\n') : '— ninguém ainda')
+        + (sem.length ? '\n\n🔕 <b>Ainda sem Telegram (' + sem.length + ')</b>\n' + sem.map(n => '• ' + N.h(n)).join('\n')
+          + '\n\nPara conectar: no app, Minha conta → "Conectar Telegram".' : ''));
+    }
     case 'backup': {
       if (meu.papel !== 'escalador') return responder('Só o gestor do app recebe o backup.');
       await responder('Preparando o backup…');

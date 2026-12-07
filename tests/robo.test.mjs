@@ -329,6 +329,11 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   out = await texto(111, '/backup'); assert.match(msgs(out)[0].text, /Só o gestor do app/);
   out = await texto(555, '/backup'); assert.ok(out.some(x => x.metodo === 'sendDocument' && x.chat_id === 555)); }
 
+// 17) /conectados (só gestor)
+{ out = await texto(555, '/conectados'); const t = msgs(out)[0].text;
+  assert.match(t, /Conectados ao Telegram \(\d+ de \d+\)/); assert.match(t, /Caio Mendes/); assert.match(t, /Ainda sem Telegram/);
+  out = await texto(111, '/conectados'); assert.match(msgs(out)[0].text, /Só o gestor/); }
+
 // 16) apelidos: o mesmo membro aparece com outro nome na escala
 { put('membros/caio@exemplo.com', { nome: 'Caio Mendes Filho', apelidos: ['Caio Mendes'], papel: 'integrante', email: 'caio@exemplo.com' });
   out = await texto(111, '/confirmar'); assert.ok(JSON.stringify(msgs(out)[0].reply_markup).includes('c2026-12-06-noite'), 'acha os cultos pelo apelido');
