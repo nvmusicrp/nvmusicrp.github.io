@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.15.0';
+const APP_VERSION = '2.15.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.15.1', data:'2026-12-07', itens:['Gestão: mostra claramente quem conectou o Telegram e quem ainda não']},
   {versao:'2.15.0', data:'2026-12-05', itens:['Funções no culto: cada lista mostra só quem tem aquela função, já marcado conforme a escala','Outras pessoas ficam em "Incluir outra pessoa"','O app confere com a escala toda vez que o gestor abre']},
   {versao:'2.14.4', data:'2026-12-05', itens:['Instrumentistas que ficaram marcados como Vocal por engano saem do Vocal (sem opções de naipe)']},
   {versao:'2.14.3', data:'2026-12-05', itens:['Atualizações chegam na hora: o botão Atualizar busca a versão nova direto do servidor']},
@@ -789,7 +790,7 @@ function viewGestao(){
   const lista = todos.filter(e => !q || e.nomes.concat(e.nome).some(n=>norm(n).includes(q)) || (e.cad && e.cad.id.includes(q)));
   const semNome = membros.filter(m => !m.nome);
   const row = e => '<a class="row" style="grid-template-columns:44px minmax(0,1fr) auto" href="#gestao-'+esc(e.k)+'">'+av(e.nome)
-    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.cad?esc(e.cad.id)+(tgLig.includes(e.cad.id)?' · Telegram ✓':''):'<span class="mini">sem acesso ao app</span>')+'</div></div>'
+    +'<div><div class="t">'+esc(e.nome)+'</div><div class="d">'+(e.cad?esc(e.cad.id)+(tgCfg&&tgCfg.bot?(tgLig.includes(e.cad.id)?' · <span style="color:var(--ok,#2e9e6b)">Telegram ✓</span>':' · <span class="mini">sem Telegram</span>'):''):'<span class="mini">sem acesso ao app</span>')+'</div></div>'
     +'<span class="pill'+(e.cad?'':' pend')+'">'+esc(e.cad?(PAPEIS[e.cad.papel]||e.cad.papel)+(e.cad.papel==='integrante'&&permsDe(e.cad).length?' +'+permsDe(e.cad).length:''):'Sem acesso')+'</span></a>';
   const temG = e => gsFunc==='Instrumentista' ? e.funcs.some(f=>INSTR.includes(f)) : e.funcs.includes(gsFunc);
   const chipS = (k, val, on, txt) => '<label class="chip" style="display:inline-flex;gap:5px;align-items:center;margin:0;padding:4px 10px;font-size:13px"><input type="checkbox" name="gs-sub" data-k="'+esc(k)+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
@@ -820,6 +821,7 @@ function viewGestao(){
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
     +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
+    +(tgCfg&&tgCfg.bot?'<p class="mini" style="margin:0 0 10px">'+membros.filter(x=>tgLig.includes(x.id)).length+' de '+membros.length+' com acesso já conectaram o Telegram. Quem aparece com "sem Telegram" não recebe os avisos.</p>':'')
     +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +'@@RESTO@@';
   return '<h1>Gestão</h1><p class="sub">Funções no culto, permissões no app, importação e manutenção.</p>'
@@ -855,7 +857,7 @@ function viewGestaoPessoa(k){
       +INSTR.map(i=>chk('g-instr', i, marcadas.includes(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('')+'</div></div>'
     +'<p class="sem">O número ao lado mostra quantas vezes a pessoa já esteve na escala nessa função.</p></div>'
     +'<h2>Permissões no app</h2><div class="card">'
-    +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b>'+(tgLig.includes(m.id)?' · Telegram ✓':'')+'</p>'
+    +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b></p>'+(tgCfg&&tgCfg.bot?(tgLig.includes(m.id)?'<p class="mini" style="margin:-6px 0 8px;color:var(--ok,#2e9e6b)">✓ Telegram conectado: recebe os avisos</p>':'<p class="mini" style="margin:-6px 0 8px">✗ Telegram não conectado: não recebe os avisos. Peça para a pessoa entrar no app, abrir Minha conta e tocar em "Conectar Telegram".</p>'):'')
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
     +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+((sou&&p!=='escalador')||(!isAdmin&&(p==='escalador'||papelAtual==='escalador'))?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
     +(sou?'<p class="sem">Você não pode tirar o seu próprio perfil de gestor do app.</p>':'')

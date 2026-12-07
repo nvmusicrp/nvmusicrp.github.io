@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.15.1 — 07/12/2026
+- Gestão > Permissões no app: cada pessoa mostra "Telegram ✓" ou "sem Telegram", e um resumo de quantas
+  já conectaram. Na página da pessoa: "Telegram conectado" ou "não conectado" com a instrução.
+
 ## App 2.15.0 — 05/12/2026
 - Funções no culto: a lista de cada função (Vocal, Instrumentista, Líder) mostra só quem tem aquela
   função, já marcado conforme a escala; vocalistas com os naipes, instrumentistas com os instrumentos.
