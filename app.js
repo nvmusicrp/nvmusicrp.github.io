@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.16.0';
+const APP_VERSION = '2.16.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.16.1', data:'2026-12-08', itens:['Gestão: "+ Novo membro" do tamanho dos outros botões, botões OK alinhados e lista sem contagem de escalas']},
   {versao:'2.16.0', data:'2026-12-08', itens:['Gestão: "+ Novo membro" para incluir vocalista, instrumentista ou líder de adoração que ainda não está na escala','E-mail e perfil no app são opcionais']},
   {versao:'2.15.6', data:'2026-12-08', itens:['Funções no culto: botão OK em cada pessoa para salvar só ela','"Salvar alterações" fica parado acima de "Incluir outra pessoa"']},
   {versao:'2.15.5', data:'2026-12-08', itens:['Repertório: botão "Remover repertório" para desfazer um repertório publicado no culto errado']},
@@ -803,23 +804,20 @@ function viewGestao(){
   const chipS = (k, val, on, txt) => '<label class="chip" style="display:inline-flex;gap:5px;align-items:center;margin:0;padding:4px 10px;font-size:13px"><input type="checkbox" name="gs-sub" data-k="'+esc(k)+'" value="'+esc(val)+'"'+(on?' checked':'')+' style="width:auto;min-height:0">'+esc(txt)+'</label>';
   const linhaF = e => { const id = 'gp-'+e.k, pend = gsPend[gsFunc+'|'+e.k];
     const on = pend ? pend.on : temG(e), subOn = v => pend ? pend.subs.includes(v) : gsFunc==='Vocal' ? e.naipes.includes(v) : e.funcs.includes(v);
-    const tocou = INSTR.filter(i=>e.func[i]);
-    const info = gsFunc==='Instrumentista' ? (e.func['Vocal']?'cantou '+e.func['Vocal']+'× na escala':'')
-      : gsFunc==='Vocal' && !e.func['Vocal'] && tocou.length ? 'nunca cantou na escala · tocou '+tocou.join(', ')
-      : (e.func[gsFunc]||0)+'× na escala'+(gsFunc==='Líder de adoração'?' como líder':'');
+    const info = '';   // sem contagem de escalas aqui: só as opções
     const subs = gsFunc==='Vocal' ? NAIPES.map(n=>chipS(e.k, n, subOn(n), n)).join('')
-      : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, subOn(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('') : '';
+      : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, subOn(i), i)).join('') : '';
     const ok = '<button type="button" class="btn pri" data-gsok="'+esc(e.k)+'" style="min-height:30px;padding:3px 14px;font-size:13px">OK</button>';
-    return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr);align-items:start"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(on?' checked':'')+' style="width:22px;min-height:22px;margin:10px 0 0">'
+    return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;align-items:center;row-gap:8px"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(on?' checked':'')+' style="width:22px;min-height:22px;margin:0">'
       +'<label for="'+esc(id)+'" style="margin:0;cursor:pointer">'+av(e.nome)+'</label>'
       +'<div><label for="'+esc(id)+'" style="margin:0;cursor:pointer;font-weight:inherit"><div class="t">'+esc(e.nome)+'</div>'+(info?'<div class="d">'+info+'</div>':'')+'</label>'
-      +'<div class="chips" style="margin:6px 0 0;gap:6px;align-items:center">'+(subs?'<span data-subs="'+esc(e.k)+'" style="display:contents"'+(on?'':' hidden')+'>'+subs+'</span>':'')+ok+'</div></div></div>'; };
+      +'</div>'+ok+(subs?'<div class="chips" data-subs="'+esc(e.k)+'" style="grid-column:3/5;margin:-4px 0 0;gap:6px"'+(on?'':' hidden')+'>'+subs+'</div>':'')+'</div>'; };
   const comF = todos.filter(temG).length;
   const dica = gsFunc==='Vocal' ? 'Marque quem canta; ao marcar, aparecem os naipes (pode escolher mais de um).'
     : gsFunc==='Instrumentista' ? 'Marque quem toca; ao marcar, aparecem os instrumentos (pode escolher mais de um).' : 'Marque quem é líder de adoração.';
   // quem já está marcado aparece primeiro; os demais abaixo, para incluir alguém novo
   const listaF = [...lista].sort((a,b)=>(temG(b)-temG(a)) || a.nome.localeCompare(b.nome,'pt-BR'));
-  const vistaF = '<div class="btns" style="margin:16px 0 0"><a class="btn pri" href="#gestao-novo">+ Novo membro</a></div><h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
+  const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
     +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Toque em OK para salvar só aquela pessoa, ou em Salvar alterações para todas.</p>'
@@ -837,7 +835,7 @@ function viewGestao(){
     +(pode('escala')||pode('musicas')||isAdmin?'<div class="card list">'
       +(pode('escala')||pode('musicas')?'<a class="row" href="#importar-'+(pode('escala')?'escala':'musicas')+'">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">'+(isAdmin?'Escala, músicas, carga inicial e backup':[pode('escala')?'Escala':'',pode('musicas')?'Músicas':''].filter(Boolean).join(' e '))+'</div></div><span class="pill">›</span></a>':'')
       +(isAdmin?'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a>':'')+'</div>':'')
-    +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button></div>'
+    +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button><a class="chip" href="#gestao-novo" style="text-decoration:none;display:inline-flex;align-items:center;margin-left:auto;background:var(--acc);color:#fff;border-color:transparent">+ Novo membro</a></div>'
     +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
     +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><p class="muted" style="margin-top:0">Para quem ainda não aparece na escala. Quem já aparece: toque no nome na lista acima.</p><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'

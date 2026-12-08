@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.16.1 — 08/12/2026
+- Gestão > Funções no culto: "+ Novo membro" vira um botão do tamanho das abas, na mesma linha;
+  OK numa coluna à direita (alinhado em todas as linhas); sem "N× na escala" nem contagem nos instrumentos.
+
 ## App 2.16.0 — 08/12/2026
 - Gestão > **+ Novo membro** (#gestao-novo): nome, funções no culto (Líder de adoração, Vocal com naipes,
   Instrumentista com instrumentos) e, opcional, e-mail + perfil (cria `membros/{email}` já liberado).
