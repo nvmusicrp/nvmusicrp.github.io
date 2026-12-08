@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.17.3 — 08/12/2026
+- Gestão: sem emojis; "Funções no culto / Acesso ao app" virou um seletor de duas partes (`.seg`) com a opção
+  não escolhida bem visível no tema escuro; "+ Novo membro" como botão normal à direita.
+
 ## App 2.17.2 — 08/12/2026
 - Gestão: "Permissões no app" → **🔑 Acesso ao app** (botão, título e bloco na página da pessoa);
   "🎵 Funções no culto" com ícone. Mantidas separadas: funções = o que faz no culto (edição em lote);

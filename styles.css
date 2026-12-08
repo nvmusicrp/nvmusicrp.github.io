@@ -221,3 +221,9 @@ body.semabas header{padding-bottom:0}
 @media(max-width:380px){.tabs:has(a[data-t=gestao]:not([hidden])) a{font-size:10.5px}}
 
 [hidden]{display:none !important}
+
+/* seletor de duas opções (Gestão) */
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
+.seg button{min-height:36px;padding:6px 14px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;font-weight:600;opacity:.8}
+.seg button:hover{opacity:1}
+.seg button.on{background:var(--acc);color:#fff;opacity:1;box-shadow:0 2px 8px rgba(84,86,170,.25)}
