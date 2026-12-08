@@ -257,10 +257,15 @@ const ITEM = '(?:\\d+\\s*[.)\\-–]\\s*|[•·▪►]\\s*|[*\\-–]\\s+)';   // 
 const RE_MUSICA_TOM = new RegExp('^'+ITEM+'(.+?)\\s*[-–—:]\\s*([A-G][#b♯♭]?m?[^\\s]*)\\s*$');
 const RE_MUSICA_TOM_COLCH = new RegExp('^'+ITEM+'(.+?)\\s*[\\[(]\\s*([A-G][#b♯♭]?m?[^\\s\\])]*)\\s*[\\])]\\s*$');   // "Nome [ E ]" ou "Nome (Am)"
 const RE_MUSICA = new RegExp('^'+ITEM+'(.+)$');
-const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E]/g;
+const TOM = '[A-G](?:#|b|♯|♭)?(?:m|maj7|m7|7|9|sus\\d?|add9)?(?:\\/[A-G](?:#|b|♯|♭)?)?';
+const RE_MUSICA_TOM_EXTRA = new RegExp('^'+ITEM+'(.+?)\\s*[-–—:]\\s*('+TOM+')(?=\\s|$)\\s+(.+)$');   // "Nome: G com VS" (texto depois do tom vira obs)
+const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
 function lerMusicasDeLinha(l){
   l = String(l||'').replace(INVISIVEIS,'').trim();
   if(/^[*_~]+[^*_~]+[*_~]+$/.test(l)) return null;   // *Título em negrito* (seção, não música)
+  l = l.replace(/[*_]([A-G][#b♯♭]?m?[^\s*_]*)[*_]/g, '$1');   // tom em negrito: *G*
+  const x = l.match(RE_MUSICA_TOM_EXTRA);
+  if(x && !l.match(RE_MUSICA_TOM)) return {nome:x[1].replace(/\*/g,'').trim(), tom:x[2].replace('♯','#').replace('♭','b'), link:'', obs:x[3].replace(/[*_]/g,'').trim()};
   let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
   if(m) return {nome:m[1].replace(/\*/g,'').trim(), tom:m[2].replace('♯','#').replace('♭','b'), link:''};
   m = l.match(RE_MUSICA);
@@ -278,11 +283,13 @@ function lerWhatsApp(txt){
   }
   const reps = [];
   for(const msg of msgs){
-    let bloco = null;
+    let bloco = null, linkAntes = '';
     for(const raw of msg.linhas){
       const l = raw.trim();
-      if(/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l)){
+      if(!bloco){ const u = l.match(/https?:\/\/\S+/i); if(u && /youtu|spotify|deezer|playlist/i.test(u[0])) linkAntes = u[0]; }
+      if(/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l) && (!bloco || !bloco.musicas.length || /^[^\p{L}]*repert[oó]rio/iu.test(l))){
         bloco = {titulo:l.replace(/\*/g,'').replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i,'').replace(/[:\-–]+$/,'').trim(), data:'', musicas:[], playlist:'', obs:[], secao:'', remetente:msg.remetente, dataMensagem:msg.data};
+        if(linkAntes){ bloco.playlist = linkAntes; linkAntes = ''; }
         reps.push(bloco); continue;
       }
       if(!bloco || !l) continue;
@@ -291,14 +298,16 @@ function lerWhatsApp(txt){
       if(!bloco.data && !bloco.musicas.length){ const d = dataDe(l.replace(/\*/g,''), msg.data ? +msg.data.slice(0,4) : undefined); if(d){ bloco.data = d; continue; } }
       const mus = lerMusicasDeLinha(l);
       if(mus){ if(bloco.secao){ mus.obs = bloco.secao; bloco.obs.push(bloco.secao+': '+mus.nome); bloco.secao = ''; } bloco.musicas.push(mus); continue; }
-      // depois da 1ª música: títulos de seção ("🤍 *Oferta (instrumental)*") e recados ("Passagem de som às 19h")
-      if(bloco.musicas.length){
+      // títulos de seção ("🤍 *Oferta (instrumental)*") e recados ("Passagem de som às 19h", tema do culto)
+      {
         const limpo = l.replace(/[*_~]/g,'').replace(/^[^\p{L}\d(]+/u,'').replace(/^\((.*)\)$/,'$1').replace(/\s+/g,' ').replace(/\(\s+/g,'(').replace(/\s+\)/g,')').trim();
-        if(!limpo || /^playlist:?$/i.test(limpo)) continue;
-        if(/^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u,'')) && limpo.length <= 40) bloco.secao = limpo; else bloco.obs.push(limpo);
+        if(!limpo || /^playlist:?$/i.test(limpo) || /^(at[ée] (l[áa]|mais|domingo|quarta)|abra[çc]os?|deus (te |vos )?aben[çc]oe|am[ée]m|bjs?|beijos?|obrigad[oa])[\s!.🙏]*$/iu.test(limpo)) continue;
+        if(bloco.secao){ bloco.obs.push(bloco.secao); bloco.secao = ''; }   // seção sem música depois: era só recado
+        if(bloco.musicas.length && /^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u,'')) && limpo.length <= 40) bloco.secao = limpo; else bloco.obs.push(limpo);
       }
     }
   }
+  for(const b of reps) if(b.secao){ b.obs.push(b.secao); b.secao = ''; }
   return reps.filter(r => r.musicas.length).map(r => {
     // "repertório de amanhã" / "de hoje": a data vem do dia em que a mensagem foi mandada
     const RE_REL = /(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/iu;

@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.15.2';
+const APP_VERSION = '2.15.3';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.15.3', data:'2026-12-08', itens:['Leitura do repertório do WhatsApp ainda mais flexível: tom em negrito (*G*), playlist antes do texto, tema do culto e recados viram observações']},
   {versao:'2.15.2', data:'2026-12-08', itens:['Repertório pelo Telegram: /soberep e cole a mensagem do WhatsApp; o robô confirma a data e o culto antes de publicar','A leitura entende marcadores (*, •), tom entre colchetes [E], momentos como Oferta e recados como a passagem de som']},
   {versao:'2.15.1', data:'2026-12-07', itens:['Gestão: mostra claramente quem conectou o Telegram e quem ainda não']},
   {versao:'2.15.0', data:'2026-12-05', itens:['Funções no culto: cada lista mostra só quem tem aquela função, já marcado conforme a escala','Outras pessoas ficam em "Incluir outra pessoa"','O app confere com a escala toda vez que o gestor abre']},

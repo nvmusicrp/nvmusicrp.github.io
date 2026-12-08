@@ -303,6 +303,8 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   const podeEm = x => N.temPerm(meu, 'escala') || N.ehMeuNome(meu, x.lider);
   let candidatos = data ? cultos.filter(x => x.data === data) : cultos.filter(x => N.ehMeuNome(meu, x.lider));
   if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
+  // "repertório de domingo de manhã" sem data: o próximo culto desse tipo (para o gestor, que não é o líder)
+  if (!data && !candidatos.length && /manh|noite|quarta/i.test(tit)) { const prox = cultos.find(x => N.tipoDe(x) === r.tipo); if (prox) candidatos = [prox]; }
   if (candidatos.length === 1 && !podeEm(candidatos[0])) { const x = candidatos[0];
     return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(x)) + ' · ' + N.dataCurta(x.data) + ' é ' + N.h(x.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.'); }
   const c = candidatos.length === 1 && podeEm(candidatos[0]) ? candidatos[0] : null;

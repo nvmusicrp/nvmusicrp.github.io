@@ -335,10 +335,15 @@ var require_importadores = __commonJS({
       const RE_MUSICA_TOM = new RegExp("^" + ITEM + "(.+?)\\s*[-\u2013\u2014:]\\s*([A-G][#b\u266F\u266D]?m?[^\\s]*)\\s*$");
       const RE_MUSICA_TOM_COLCH = new RegExp("^" + ITEM + "(.+?)\\s*[\\[(]\\s*([A-G][#b\u266F\u266D]?m?[^\\s\\])]*)\\s*[\\])]\\s*$");
       const RE_MUSICA = new RegExp("^" + ITEM + "(.+)$");
-      const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E]/g;
+      const TOM = "[A-G](?:#|b|\u266F|\u266D)?(?:m|maj7|m7|7|9|sus\\d?|add9)?(?:\\/[A-G](?:#|b|\u266F|\u266D)?)?";
+      const RE_MUSICA_TOM_EXTRA = new RegExp("^" + ITEM + "(.+?)\\s*[-\u2013\u2014:]\\s*(" + TOM + ")(?=\\s|$)\\s+(.+)$");
+      const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
       function lerMusicasDeLinha(l) {
         l = String(l || "").replace(INVISIVEIS, "").trim();
         if (/^[*_~]+[^*_~]+[*_~]+$/.test(l)) return null;
+        l = l.replace(/[*_]([A-G][#b♯♭]?m?[^\s*_]*)[*_]/g, "$1");
+        const x = l.match(RE_MUSICA_TOM_EXTRA);
+        if (x && !l.match(RE_MUSICA_TOM)) return { nome: x[1].replace(/\*/g, "").trim(), tom: x[2].replace("\u266F", "#").replace("\u266D", "b"), link: "", obs: x[3].replace(/[*_]/g, "").trim() };
         let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
         if (m) return { nome: m[1].replace(/\*/g, "").trim(), tom: m[2].replace("\u266F", "#").replace("\u266D", "b"), link: "" };
         m = l.match(RE_MUSICA);
@@ -366,11 +371,19 @@ var require_importadores = __commonJS({
         }
         const reps = [];
         for (const msg of msgs) {
-          let bloco = null;
+          let bloco = null, linkAntes = "";
           for (const raw of msg.linhas) {
             const l = raw.trim();
-            if (/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l)) {
+            if (!bloco) {
+              const u = l.match(/https?:\/\/\S+/i);
+              if (u && /youtu|spotify|deezer|playlist/i.test(u[0])) linkAntes = u[0];
+            }
+            if (/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l) && (!bloco || !bloco.musicas.length || /^[^\p{L}]*repert[oó]rio/iu.test(l))) {
               bloco = { titulo: l.replace(/\*/g, "").replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i, "").replace(/[:\-–]+$/, "").trim(), data: "", musicas: [], playlist: "", obs: [], secao: "", remetente: msg.remetente, dataMensagem: msg.data };
+              if (linkAntes) {
+                bloco.playlist = linkAntes;
+                linkAntes = "";
+              }
               reps.push(bloco);
               continue;
             }
@@ -397,13 +410,21 @@ var require_importadores = __commonJS({
               bloco.musicas.push(mus);
               continue;
             }
-            if (bloco.musicas.length) {
+            {
               const limpo = l.replace(/[*_~]/g, "").replace(/^[^\p{L}\d(]+/u, "").replace(/^\((.*)\)$/, "$1").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
-              if (!limpo || /^playlist:?$/i.test(limpo)) continue;
-              if (/^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u, "")) && limpo.length <= 40) bloco.secao = limpo;
+              if (!limpo || /^playlist:?$/i.test(limpo) || /^(at[ée] (l[áa]|mais|domingo|quarta)|abra[çc]os?|deus (te |vos )?aben[çc]oe|am[ée]m|bjs?|beijos?|obrigad[oa])[\s!.🙏]*$/iu.test(limpo)) continue;
+              if (bloco.secao) {
+                bloco.obs.push(bloco.secao);
+                bloco.secao = "";
+              }
+              if (bloco.musicas.length && /^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u, "")) && limpo.length <= 40) bloco.secao = limpo;
               else bloco.obs.push(limpo);
             }
           }
+        }
+        for (const b of reps) if (b.secao) {
+          b.obs.push(b.secao);
+          b.secao = "";
         }
         return reps.filter((r) => r.musicas.length).map((r) => {
           const RE_REL = /(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/iu;
@@ -1621,6 +1642,10 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   const podeEm = (x) => temPerm(meu, "escala") || ehMeuNome(meu, x.lider);
   let candidatos = data ? cultos.filter((x) => x.data === data) : cultos.filter((x) => ehMeuNome(meu, x.lider));
   if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
+  if (!data && !candidatos.length && /manh|noite|quarta/i.test(tit)) {
+    const prox = cultos.find((x) => tipoDe(x) === r.tipo);
+    if (prox) candidatos = [prox];
+  }
   if (candidatos.length === 1 && !podeEm(candidatos[0])) {
     const x = candidatos[0];
     return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(x)) + " \xB7 " + dataCurta(x.data) + " \xE9 " + h(x.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");

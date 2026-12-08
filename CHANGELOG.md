@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## App 2.15.3 + Robô 3.10.1 — 08/12/2026
+- Leitor de repertório: "1) Nome: *G* com VS" (tom em negrito, texto depois do tom vira obs da música);
+  link da playlist antes da frase do repertório; frase de tema e recados (inclusive antes das músicas)
+  viram obs; despedidas ("Até lá!") ignoradas; menções do WhatsApp limpas; uma 2ª linha que só cita
+  "repertório" não abre outro repertório.
+- Robô: "repertório de domingo de manhã" sem data → próximo culto desse tipo.
+
 ## App 2.15.2 + Robô 3.10 — 08/12/2026
 - Robô: **/soberep** + a mensagem do WhatsApp publica o repertório. Mostra a prévia com 📅 data e culto
   para conferir; "Outro culto" troca; se não achar o culto (ex.: "amanhã" sem culto), pergunta com botões

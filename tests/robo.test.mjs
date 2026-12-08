@@ -347,7 +347,14 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   const rep = ler('repertorios/c2026-12-09-quarta');
   assert.deepEqual(rep.musicas.map(m => m.nome + '/' + m.tom), ['Canção Um/E', 'Canção Dois/E', 'Canção Três/E']);
   assert.equal(rep.musicas[2].obs, 'Oferta (instrumental)'); assert.match(rep.obs, /Passagem de som/);
-  out = await texto(555, '/soberep'); assert.match(msgs(out)[0].text, /Cole o repertório/); }
+  out = await texto(555, '/soberep'); assert.match(msgs(out)[0].text, /Cole o repertório/);
+  // playlist antes, tom em negrito com texto depois, recados e "domingo de manhã" sem data
+  const m2 = 'https://youtube.com/playlist?list=Y\n\nQueridos amigos. Segue o repertório de domingo de manhã.\n\n*Tema do culto em uma frase longa para a banda saber o foco.*🙏🏽\n\n1) Canção A: *G* com 🆚\n\n2) Canção B: *G*\n\n3) Canção C: *B*\n\n@\u2068Fulano\u2069 pode criar o repertório no app por favor?\n\n*PASSAGEM DE SOM: 08:15h* ⚠️\n\nAté lá!';
+  out = await texto(555, '/soberep\n' + m2); const pv = msgs(out)[0].text; if (process.env.VER) console.log(pv);
+  assert.match(pv, /dom 06\/12 · Domingo manhã|Dom Manhã|manhã/i, 'escolheu o próximo domingo de manhã');
+  assert.match(pv, /Canção A — <b>G<\/b> <i>\(com 🆚\)<\/i>/); assert.match(pv, /Canção C — <b>B<\/b>/);
+  assert.match(pv, /PASSAGEM DE SOM: 08:15h/); assert.match(pv, /list=Y/); assert.ok(!/Até lá/.test(pv));
+  await botao(555, 'rx|', msgs(out)[0].reply_markup); }
 
 // 16) apelidos: o mesmo membro aparece com outro nome na escala
 { put('membros/caio@exemplo.com', { nome: 'Caio Mendes Filho', apelidos: ['Caio Mendes'], papel: 'integrante', email: 'caio@exemplo.com' });
