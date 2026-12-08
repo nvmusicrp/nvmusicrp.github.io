@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## App 2.17.0 — 08/12/2026
+- Aba **Líderes** saiu do menu (6 abas): `#lideres` abre Membros já filtrado em Líderes; a página de cada
+  líder (`#lider-SLUG`, repertórios e tons) continua, pelo botão na página da pessoa, e volta para Membros.
+- Gestão > Permissões no app: saiu o formulário "Adicionar pessoa" (repetia o "+ Novo membro").
+  Cadastros sem nome ganham um campo para escrever o nome e OK.
+
 ## App 2.16.1 — 08/12/2026
 - Gestão > Funções no culto: "+ Novo membro" vira um botão do tamanho das abas, na mesma linha;
   OK numa coluna à direita (alinhado em todas as linhas); sem "N× na escala" nem contagem nos instrumentos.

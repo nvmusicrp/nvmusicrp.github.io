@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.16.1';
+const APP_VERSION = '2.17.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.17.0', data:'2026-12-08', itens:['A aba Líderes entrou na aba Membros: filtro "Líderes" e, na página do líder, os repertórios e tons dele','Cadastro de pessoa só por "+ Novo membro" na Gestão']},
   {versao:'2.16.1', data:'2026-12-08', itens:['Gestão: "+ Novo membro" do tamanho dos outros botões, botões OK alinhados e lista sem contagem de escalas']},
   {versao:'2.16.0', data:'2026-12-08', itens:['Gestão: "+ Novo membro" para incluir vocalista, instrumentista ou líder de adoração que ainda não está na escala','E-mail e perfil no app são opcionais']},
   {versao:'2.15.6', data:'2026-12-08', itens:['Funções no culto: botão OK em cada pessoa para salvar só ela','"Salvar alterações" fica parado acima de "Incluir outra pessoa"']},
@@ -659,7 +660,7 @@ function viewMusicaEdit(){
 const nMusTotal = l => l.cultos.reduce((a,c)=>a+nMus(c),0);
 function viewLider(k){
   const l = lideres().find(x=>x.k===k);
-  if(!l) return '<a class="back" href="#lideres">← Líderes</a><div class="card empty"><h1>Líder não encontrado</h1></div>';
+  if(!l) return '<a class="back" href="#equipe">← Membros</a><div class="card empty"><h1>Líder não encontrado</h1></div>';
   const anos = [...new Set(l.cultos.map(c=>(c.data||'').slice(0,4)).filter(Boolean))].sort().reverse();
   if(ldAno !== 'tudo' && !anos.includes(ldAno)) ldAno = 'tudo';
   const cs = l.cultos.filter(c=>ldAno==='tudo' || (c.data||'').startsWith(ldAno)).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
@@ -668,7 +669,7 @@ function viewLider(k){
   const songsHtml = lista.length ? lista.map(s=>'<div class="lsong"><div><div class="sname">'+esc(s.nome)+'</div><div class="mini">'+s.vezes+'× · última em '+esc(fmtShort(s.ultima))+(s.ultimoTom?' no tom <b>'+esc(s.ultimoTom)+'</b>':'')+' · <a class="lnk" href="'+esc(safeUrl(s.link)||ytSearch(s.nome))+'" target="_blank" rel="noopener">Ouvir</a></div></div>'
       +'<div class="tons">'+(Object.keys(s.tons).length?Object.entries(s.tons).sort((a,b)=>b[1]-a[1]).map(([t,n])=>'<span class="ton" title="'+esc(keyName(t))+'">'+esc(t)+(n>1?'<small>×'+n+'</small>':'')+'</span>').join(''):'<span class="muted">sem tom</span>')+'</div></div>').join('')
     : '<p class="muted" style="padding:16px;margin:0">'+(q?'Nenhuma música com esse nome.':'Nenhum repertório registrado neste período.')+'</p>';
-  return '<a class="back" href="#lideres">← Líderes</a>'
+  return '<a class="back" href="#equipe">← Membros</a>'
     +(podeFoto(l.nome)?'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(l.nome)+'" title="Foto de '+esc(l.nome)+'">'+av(l.nome,'lg')+'<span class="cam">📷</span></button><h1 style="margin:0">'+esc(l.nome)+'</h1></div>':'<h1>'+esc(l.nome)+'</h1>')
     +'<p class="sub">Histórico como líder de adoração'+(isMe(l.nome)?' · é você':'')+'</p>'
     +'<div class="chips" style="margin:0 0 16px"><button class="chip'+(ldAno==='tudo'?' on':'')+'" data-ldano="tudo">Todos os anos</button>'+anos.map(a=>'<button class="chip'+(a===ldAno?' on':'')+'" data-ldano="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>'
@@ -837,12 +838,8 @@ function viewGestao(){
       +(isAdmin?'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a>':'')+'</div>':'')
     +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button><a class="chip" href="#gestao-novo" style="text-decoration:none;display:inline-flex;align-items:center;margin-left:auto;background:var(--acc);color:#fff;border-color:transparent">+ Novo membro</a></div>'
     +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
-    +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><button class="btn" data-editarm="'+esc(m.id)+'">Completar</button></div>').join('')+'</div>':'')
-    +'<h2>Adicionar pessoa</h2><form id="mbf" class="card" autocomplete="off"><p class="muted" style="margin-top:0">Para quem ainda não aparece na escala. Quem já aparece: toque no nome na lista acima.</p><div class="g2"><div><label for="mb-email" style="margin-top:0">E-mail (Google)</label><input id="mb-email" type="email" required placeholder="nome@gmail.com"></div>'
-    +'<div><label for="mb-nome" style="margin-top:0">Nome como aparece na escala</label><input id="mb-nome" list="pesl2" placeholder="Ex.: Maria Souza"></div></div>'
-    +'<label for="mb-apelidos">Outros nomes na escala (opcional)</label><input id="mb-apelidos" placeholder="Ex.: Mari, Maria S. — separe por vírgula">'
-    +'<label>Perfil no app</label><div class="chips">'+Object.keys(PAPEIS).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mb-papel" value="'+p+'"'+(i===1?' checked':'')+' style="width:auto;min-height:0">'+PAPEIS[p]+'</label>').join('')+'</div>'
-    +'<div class="btns"><button class="btn pri" type="submit">Adicionar</button></div></form><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
+    +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><span></span><div style="grid-column:2/4;display:flex;gap:8px"><input data-nomecad="'+esc(m.id)+'" list="pesl2" placeholder="Nome como aparece na escala" style="flex:1;min-width:0"><button class="btn pri" data-salvanome="'+esc(m.id)+'">OK</button></div></div>').join('')+'</div><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>':'')
+
     +'<h2>Consulta aberta</h2><div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="consultaAberta" style="width:22px;min-height:22px"'+(acessoCfg&&acessoCfg.consultaAberta?' checked':'')+'> Qualquer pessoa com conta Google pode consultar (sem precisar de aprovação)</label><p class="sem">Desligado: só quem tem acesso liberado vê o app.</p></div>')));
 }
 function viewGestaoPessoa(k){
@@ -1051,7 +1048,7 @@ async function confirmarImportacao(btn){
   impBusy = true; btn.disabled = true;
   const ok = await guarded(()=>gravarLote(ops, prog), ops.length+' registros gravados');
   impBusy = false;
-  if(ok){ imp.dados = null; imp.arquivo = ''; location.hash = d.cultos ? 'mes' : d.repertorios ? 'lideres' : d.musicas ? 'musicas' : 'agenda'; }
+  if(ok){ imp.dados = null; imp.arquivo = ''; location.hash = d.cultos ? 'mes' : d.repertorios ? 'historico' : d.musicas ? 'musicas' : 'agenda'; }
   else render();
 }
 function baixarArquivo(nome, conteudo, tipo){
@@ -1149,7 +1146,7 @@ let conferidoEscala = false;
 function preencherAuto(){ if(!conferidoEscala && isAdmin && nomesLido && hist.estado === 'ok' && (cRecServidor || mode !== 'firebase') && cultos.length && !preenchendo){ conferidoEscala = true; completarPelaEscala(false); } }
 function renderTela(){
   const r = route();
-  const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-') ? 'lideres' : r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
+  const tab = r.startsWith('importar-')||r==='sistema' ? 'gestao' : r==='mes'||r.startsWith('escala-') ? 'mes' : r==='musicas'||r.startsWith('musica-') ? 'musicas' : r==='lideres'||r.startsWith('lider-')||r==='equipe'||r.startsWith('pessoa-') ? 'equipe' : r==='gestao'||r==='membros'||r.startsWith('gestao-') ? 'gestao' : r==='historico' ? 'historico' : r==='avisos' ? '' : 'agenda';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.t===tab));
   const tg = $('#tabs a[data-t=gestao]'); if(tg) tg.hidden = !podeGestao();
   document.body.classList.toggle('semabas', fase !== 'app');
@@ -1181,7 +1178,7 @@ function renderTela(){
     else h = '<div class="card empty"><p class="muted">Culto não encontrado.</p></div>';
     app.innerHTML = h; return;
   }
-  h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? viewLideres() : r==='equipe' ? viewEquipe() : r.startsWith('pessoa-') ? viewPessoa(r.slice(7)) : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
+  h = r==='mes' ? viewMes() : r==='musicas' ? viewAcervo() : r==='lideres' ? (eqF='Líder de adoração', viewEquipe()) : r==='equipe' ? viewEquipe() : r.startsWith('pessoa-') ? viewPessoa(r.slice(7)) : r.startsWith('lider-') ? viewLider(r.slice(6)) : r==='historico' ? viewHist() : r==='avisos' ? viewAvisos() : r==='conta' || r==='eu' ? viewConta() : r==='sistema' ? viewSistema() : r.startsWith('ver-') ? viewCulto(r.slice(4)) : viewAgenda();
   if(precisaHist(r) && hist.estado === 'carregando' && (r==='historico'||r==='lideres'||r.startsWith('lider-')||r==='equipe'||r.startsWith('pessoa-'))) h = '<p class="muted" style="margin:0 0 10px">Carregando o histórico…</p>' + h;
   h += '<p class="note">'+(mode==='firebase'?'Atualiza em tempo real para todos · versão '+APP_VERSION:'Modo demonstração: os dados ficam só neste navegador · versão '+APP_VERSION)+'</p>';
   app.innerHTML = h;
@@ -1352,7 +1349,10 @@ app.addEventListener('click', async e=>{
     i.click(); return; }
   if(b.dataset.semfoto){ const n = b.dataset.semfoto, k = 'f:'+slug(n); if(!podeFoto(n)) return; if(delArm !== k){ delArm = k; render(); return; } delArm = null; if(await guarded(()=>db.doc('fotos/'+slug(n)).delete(), 'Foto removida')){ delete fotos[slug(n)]; render(); } return; }
   if(b.id === 'acatualizar'){ toast('Atualizando a lista…'); carregarAcervo(true); return; }
-  if(b.dataset.editarm){ const m = membros.find(x=>x.id===b.dataset.editarm); if(!m) return; $('#mb-email').value = m.id; $('#mb-nome').value = m.nome||''; $('#mb-apelidos').value = (m.apelidos||[]).join(', ');
+  if(b.dataset.salvanome && pode('acessos')){ const m = membros.find(x=>x.id===b.dataset.salvanome), inp = app.querySelector('input[data-nomecad="'+CSS.escape(b.dataset.salvanome)+'"]');
+    const nome = inp ? inp.value.replace(/\s+/g,' ').trim() : ''; if(!m || !nome){ toast('Escreva o nome'); return; }
+    const {id, ...x} = m; if(await guarded(()=>gravarLote([{path:'membros/'+id, data:{...x, nome}}]))) toast('Salvo!'); return; }
+  if(b.dataset.editarm && $('#mb-email')){ const m = membros.find(x=>x.id===b.dataset.editarm); if(!m) return; $('#mb-email').value = m.id; $('#mb-nome').value = m.nome||''; $('#mb-apelidos').value = (m.apelidos||[]).join(', ');
     const rb = app.querySelector('input[name=mb-papel][value="'+(m.papel||'integrante')+'"]'); if(rb) rb.checked = true; $('#mbf').scrollIntoView({behavior:'smooth', block:'center'}); toast('Edite e toque em Adicionar para salvar'); return; }
   if(b.id === 'tgconectar'){
     const a = new Uint8Array(12); crypto.getRandomValues(a);

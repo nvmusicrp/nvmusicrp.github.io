@@ -80,7 +80,7 @@ Tons em cifra americana (C, C#, Db… Am). Nomes de pessoas em caixa mista ("Mar
    links só se começarem com `https://` (`safeUrl`). Não use `innerHTML` com dados crus.
 5. **Não quebre o que existe**: rotas (#agenda, #mes, #musicas, #lideres, #historico,
    #avisos, #conta, #membros, #importar-escala|musicas|legado|backup, #sistema, #ver-ID,
-   #rep-ID, #escala-ID, #lider-SLUG, #musica-ID, #equipe, #pessoa-SLUG, #gestao, #gestao-SLUG, #gestao-novo). A aba "Membros" é `#equipe` (todos); a aba "Gestão" é `#gestao` (só escalador; `#membros` abre a mesma tela) podem estar salvas como atalho.
+   #rep-ID, #escala-ID, #lider-SLUG, #musica-ID, #equipe, #pessoa-SLUG, #gestao, #gestao-SLUG, #gestao-novo). A aba "Membros" é `#equipe` (todos; `#lideres` abre ela filtrada em Líderes); a aba "Gestão" é `#gestao` (só escalador; `#membros` abre a mesma tela) podem estar salvas como atalho.
 6. **Importadores**: mantenha as funções puras em `importadores.js`. Ao mudar, rode os testes
    abaixo com os arquivos de exemplo.
 7. **Texto da interface** em português do Brasil, frases curtas, sem jargão.
