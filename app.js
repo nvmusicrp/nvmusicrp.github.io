@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.17.0';
+const APP_VERSION = '2.17.1';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.17.1', data:'2026-12-08', itens:['Gestão mais limpa: a lista de pessoas só aparece ao buscar um nome ou marcar "Mostrar todos"','Funções no culto: foto de cada pessoa, e toque nela para trocar','A foto aparece mesmo quando a pessoa está com outro nome (apelido)']},
   {versao:'2.17.0', data:'2026-12-08', itens:['A aba Líderes entrou na aba Membros: filtro "Líderes" e, na página do líder, os repertórios e tons dele','Cadastro de pessoa só por "+ Novo membro" na Gestão']},
   {versao:'2.16.1', data:'2026-12-08', itens:['Gestão: "+ Novo membro" do tamanho dos outros botões, botões OK alinhados e lista sem contagem de escalas']},
   {versao:'2.16.0', data:'2026-12-08', itens:['Gestão: "+ Novo membro" para incluir vocalista, instrumentista ou líder de adoração que ainda não está na escala','E-mail e perfil no app são opcionais']},
@@ -313,7 +314,17 @@ function escalaBox(c, full){
     +(vagas.length?'<p class="sem">Sem escalado: '+esc(vagas.join(', '))+'</p>':'');
 }
 const AVC = [['#e9e7ff','#5b5be6'],['#ffe7e1','#d4553f'],['#dff5ef','#13866d'],['#fff1d3','#a8701a'],['#e3eeff','#2f63cf'],['#fbe4f2','#b9397f']];
-function av(n, cls){ const f = fotos[slug(n||'')]; if(f && /^data:image\/(jpeg|png|webp);base64,/.test(f)) return '<img class="avt '+(cls||'')+'" src="'+esc(f)+'" alt="" aria-hidden="true">';
+// Foto da pessoa por qualquer nome dela (cadastro, apelidos, nomes juntados): "Phillipe Assis" acha a foto salva como "Phill Assis"
+function fotoDe(n){
+  const k = slug(n||''); if(!k) return ''; if(fotos[k]) return fotos[k];
+  const nomes = new Set([k]);
+  for(const m of membros.concat(membro?[membro]:[])) if(m && m.nome && [m.nome, ...(m.apelidos||[])].some(x=>slug(x)===k)) [m.nome, ...(m.apelidos||[])].forEach(x=>nomes.add(slug(x)));
+  const mesmos = (nomesCfg && nomesCfg.mesmos) || {};
+  for(const [a, b] of Object.entries(mesmos)){ if(a===k || slug(b)===k){ nomes.add(a); nomes.add(slug(b)); } }
+  for(const x of nomes) if(fotos[x]) return fotos[x];
+  return '';
+}
+function av(n, cls){ const f = fotoDe(n); if(f && /^data:image\/(jpeg|png|webp);base64,/.test(f)) return '<img class="avt '+(cls||'')+'" src="'+esc(f)+'" alt="" aria-hidden="true">';
   const s = String(n||'?'); let h = 0; for(const ch of norm(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; const [bg,fg] = AVC[h % AVC.length];
   const ini = s.split(/\s+/).filter(w=>w && !/^(d[aeo]s?)$/i.test(w)).map(w=>w[0]).slice(0,2).join('').toUpperCase();
   return '<span class="avt '+(cls||'')+'" style="background:'+bg+';color:'+fg+'" aria-hidden="true">'+esc(ini||'?')+'</span>'; }
@@ -792,7 +803,7 @@ function viewConta(){
     +'<h2>Sobre o app</h2><p class="sub" style="margin-top:-6px">Versão '+APP_VERSION+'</p><div class="card">'+NOVIDADES.slice(0,3).map(n=>'<p style="margin:0 0 6px"><b>Versão '+esc(n.versao)+'</b> <span class="muted">· '+esc(fmtShort(n.data))+'</span></p><ul class="avisos" style="margin-bottom:12px">'+n.itens.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>').join('')+'</div>';
 }
 /* ---------- Gestão de acessos (escalador): funções no ministério + perfil no app ---------- */
-let gsQ = '', gsV = 'funcoes', gsFunc = 'Vocal', gsPend = {};   // gsPend: marcações ainda não salvas ('Vocal|slug' -> {on, subs})   // gsFunc: um de GRUPOS
+let gsQ = '', gsV = 'funcoes', gsFunc = 'Vocal', gsPend = {}, gsTodos = false;   // gsTodos: lista aberta mesmo sem busca   // gsPend: marcações ainda não salvas ('Vocal|slug' -> {on, subs})   // gsFunc: um de GRUPOS
 const DESC_PAPEL = {escalador:'Monta a escala e mexe em tudo', integrante:'Confirma presença; publica o repertório quando é líder de adoração', consulta:'Só consulta'};
 function viewGestao(){
   const todos = equipe(), q = norm(gsQ);
@@ -810,7 +821,7 @@ function viewGestao(){
       : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, subOn(i), i)).join('') : '';
     const ok = '<button type="button" class="btn pri" data-gsok="'+esc(e.k)+'" style="min-height:30px;padding:3px 14px;font-size:13px">OK</button>';
     return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;align-items:center;row-gap:8px"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(on?' checked':'')+' style="width:22px;min-height:22px;margin:0">'
-      +'<label for="'+esc(id)+'" style="margin:0;cursor:pointer">'+av(e.nome)+'</label>'
+      +'<button type="button" class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'" aria-label="Trocar a foto de '+esc(e.nome)+'">'+av(e.nome)+'<span class="cam">📷</span></button>'
       +'<div><label for="'+esc(id)+'" style="margin:0;cursor:pointer;font-weight:inherit"><div class="t">'+esc(e.nome)+'</div>'+(info?'<div class="d">'+info+'</div>':'')+'</label>'
       +'</div>'+ok+(subs?'<div class="chips" data-subs="'+esc(e.k)+'" style="grid-column:3/5;margin:-4px 0 0;gap:6px"'+(on?'':' hidden')+'>'+subs+'</div>':'')+'</div>'; };
   const comF = todos.filter(temG).length;
@@ -818,19 +829,23 @@ function viewGestao(){
     : gsFunc==='Instrumentista' ? 'Marque quem toca; ao marcar, aparecem os instrumentos (pode escolher mais de um).' : 'Marque quem é líder de adoração.';
   // quem já está marcado aparece primeiro; os demais abaixo, para incluir alguém novo
   const listaF = [...lista].sort((a,b)=>(temG(b)-temG(a)) || a.nome.localeCompare(b.nome,'pt-BR'));
+  const mostrar = gsTodos || !!gsQ.trim();
+  const btnTodos = '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap"><input type="checkbox" id="gs-todos"'+(gsTodos?' checked':'')+' style="width:auto;min-height:0">Mostrar todos</label>';
+  const dicaVazia = n => '<div class="card empty"><p class="muted" style="margin:0">'+n+'. Busque uma pessoa pelo nome ou marque <b>Mostrar todos</b>.</p></div>';
   const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
-    +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
-    +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Toque em OK para salvar só aquela pessoa, ou em Salvar alterações para todas.</p>'
+    +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px">'+btnTodos+'</div>'
+    +(!mostrar ? dicaVazia(comF+' '+(comF===1?'pessoa':'pessoas')+' em '+esc(gsFunc)) :
+    '<p class="mini" style="margin:0 0 8px">'+dica+' Toque em OK para salvar só aquela pessoa, ou em Salvar alterações para todas.</p>'
     +(listaF.filter(temG).length?'<div class="card list">'+listaF.filter(temG).map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">'+(gsQ?'Ninguém encontrado.':'Ninguém marcado ainda.')+'</p></div>')
     +'<div class="btns" style="justify-content:center"><button class="btn pri" data-gsfsalvar="1">Salvar alterações</button></div>'
     +(listaF.filter(e=>!temG(e)).length?'<details class="card" style="margin-top:12px"'+(gsQ?' open':'')+'><summary style="cursor:pointer;font-weight:600">Incluir outra pessoa em '+esc(gsFunc)+' ('+listaF.filter(e=>!temG(e)).length+')</summary><div class="list" style="margin-top:8px">'+listaF.filter(e=>!temG(e)).map(linhaF).join('')+'</div></details>':'')
-    +'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>';
+    )+'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
-    +'<input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="margin-bottom:12px">'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:0">'+btnTodos+'</div>'
     +(tgCfg&&tgCfg.bot?'<p class="mini" style="margin:0 0 10px">'+membros.filter(x=>tgLig.includes(x.id)).length+' de '+membros.length+' com acesso já conectaram o Telegram. Quem aparece com "sem Telegram" não recebe os avisos.</p>':'')
-    +(lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
+    +(!mostrar ? dicaVazia(todos.length+' pessoas') : lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
     +'@@RESTO@@';
   return '<h1>Gestão</h1><p class="sub">Funções no culto, permissões no app, importação e manutenção.</p>'
     +(pode('escala')||pode('musicas')||isAdmin?'<div class="card list">'
@@ -1420,6 +1435,7 @@ app.addEventListener('input', e=>{
 app.addEventListener('change', async e=>{
   const t = e.target;
   if(t.name === 'g-papel'){ const g = $('#g-perms'); if(g) g.hidden = t.value !== 'integrante'; return; }
+  if(t.id === 'gs-todos'){ gsTodos = t.checked; render(); return; }
   if(t.id === 'gs-func'){ gsFunc = t.value; render(); return; }
   if(t.name === 'gs-pess' || t.name === 'gs-sub'){
     const k = t.name === 'gs-pess' ? t.value : t.dataset.k, c = app.querySelector('input[name=gs-pess][value="'+CSS.escape(k)+'"]');

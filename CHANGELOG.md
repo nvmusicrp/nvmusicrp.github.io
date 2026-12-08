@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## App 2.17.1 — 08/12/2026
+- Gestão (Funções no culto e Permissões no app): a lista começa recolhida. Aparece ao buscar um nome
+  (só quem bate com a busca) ou ao marcar "Mostrar todos" (`gsTodos`). Pedidos de acesso continuam sempre à vista.
+- Funções no culto: a foto de cada pessoa aparece na lista e, tocando nela (📷), troca a foto ali mesmo.
+- Foto encontrada por qualquer nome da pessoa (cadastro, apelidos, nomes juntados) — `fotoDe()`.
+
 ## App 2.17.0 — 08/12/2026
 - Aba **Líderes** saiu do menu (6 abas): `#lideres` abre Membros já filtrado em Líderes; a página de cada
   líder (`#lider-SLUG`, repertórios e tons) continua, pelo botão na página da pessoa, e volta para Membros.
