@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.15.6 — 08/12/2026
+- Gestão > Funções no culto: botão **OK** em cada pessoa salva só ela (aviso "Salvo!"); o botão geral
+  virou **"Salvar alterações"**, parado acima de "Incluir outra pessoa" (antes flutuava). Marcações não
+  salvas das outras pessoas continuam na tela depois de um OK (`gsPend`).
+
 ## App 2.15.5 + Robô 3.10.3 — 08/12/2026
 - Robô (/soberep): quando o texto diz o tipo ("domingo de manhã", "noite", "quarta"), o culto escolhido é
   sempre desse tipo — antes, se não achasse, podia cair num culto em que o gestor é líder.
