@@ -18,6 +18,13 @@ assert.equal(w[0].data, '2026-11-29'); assert.equal(w[0].tipo, 'Dom Noite');
 assert.deepEqual(w[0].musicas.map(m => m.nome + '/' + m.tom), ['Canção Um/B', 'Canção Dois/Am']);
 assert.match(w[0].playlist, /^https:\/\/youtube/);
 
+// repertório como o líder manda no WhatsApp (marcadores, [tom], seção, recado, "amanhã")
+{ const r = I.lerWhatsApp('Olá!\nSegue o repertório de amanhã:\n* Canção Um [ E ]\n* \u2060Canção Dois [ Am ]\n🤍 *Oferta ( instrumental )*\n* Canção Três (D)\n🎧 *Playlist:*\nhttps://youtube.com/playlist?list=X\n( Passagem de som às 19:00h )')[0];
+  assert.equal(r.relativo, 1);
+  assert.deepEqual(r.musicas.map(m => m.nome + '/' + m.tom), ['Canção Um/E', 'Canção Dois/Am', 'Canção Três/D']);
+  assert.equal(r.musicas[2].obs, 'Oferta (instrumental)'); assert.match(r.obs, /Passagem de som às 19:00h/); assert.match(r.playlist, /list=X/);
+  assert.equal(I.lerMusicasDeLinha('*Negrito*'), null); }
+
 // escala em texto (como sai do PDF)
 const e = I.lerEscalaLinhas(['Domingo Noite – 06 de Dezembro', 'Teclado: CAIO MENDES', 'Baixo: Laura Pires', 'Bateria: –'], { ano: 2026 });
 assert.ok(e.cultos.length >= 1, JSON.stringify(e));

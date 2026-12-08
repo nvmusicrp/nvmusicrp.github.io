@@ -106,7 +106,7 @@ let r = await W.fetch(new Request(ORIGEM + '/configurar'), env);
 const html = await r.text(); assert.equal(r.status, 200, html); assert.match(html, /Robô configurado/);
 const wh = tg.find(x => x.metodo === 'setWebhook'); segredo = wh.secret_token;
 assert.equal(wh.url, ORIGEM + '/telegram'); assert.ok(segredo.length >= 32);
-assert.equal(tg.find(x => x.metodo === 'setMyCommands').commands.length, 9);
+assert.equal(tg.find(x => x.metodo === 'setMyCommands').commands.length, 10);
 assert.equal(ler('config/telegram').bot, 'nvmusicrp_bot'); assert.equal(ler('config/telegram').url, ORIGEM);
 // segredo errado
 r = await W.fetch(new Request(ORIGEM + '/telegram', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'x' }, body: '{}' }), env); assert.equal(r.status, 401);
@@ -176,7 +176,7 @@ assert.match(rep.playlist, /youtube/);
 // integrante que não é líder
 out = await texto(111, 'Repertório 06/12 noite\n1. A - C\n2. B - D'); assert.match(msgs(out)[0].text, /O líder de adoração de .* é Andre Souza/);
 // escalador publica em qualquer culto informando a data
-out = await texto(555, 'Repertório 09/12\n1. Música X - G\n2. Música Y - A'); m0 = msgs(out)[0]; assert.match(m0.text, /Quarta<\/b> · qua 09\/12/);
+out = await texto(555, 'Repertório 09/12\n1. Música X - G\n2. Música Y - A'); m0 = msgs(out)[0]; assert.match(m0.text, /qua 09\/12 · Quarta<\/b>/);
 out = await botao(555, 'rx|', m0.reply_markup); assert.ok(!banco.has('privado/rasc_555'));
 // texto solto
 out = await texto(111, 'oi'); assert.match(msgs(out)[0].text, /Não entendi/);
@@ -333,6 +333,21 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
 { out = await texto(555, '/conectados'); const t = msgs(out)[0].text;
   assert.match(t, /Conectados ao Telegram \(\d+ de \d+\)/); assert.match(t, /Caio Mendes/); assert.match(t, /Ainda sem Telegram/);
   out = await texto(111, '/conectados'); assert.match(msgs(out)[0].text, /Só o gestor/); }
+
+// 18) /soberep com a mensagem como o líder manda no WhatsApp (marcadores, [tom], seção, recado, "amanhã")
+{ const msgWpp = 'Olá, meus queridos, boa tarde!!\nSegue o repertório de amanhã: \n\n* Canção Um [ E ]\n* \u2060Canção Dois [ E ] \n\n🤍 *Oferta ( instrumental )*\n* Canção Três [ E ] \n\n🎧 *Playlist:*\nhttps://youtube.com/playlist?list=EXEMPLO\n\n( Passagem de som às 19:00h )';
+  out = await texto(555, '/soberep\n' + msgWpp);
+  const esc = msgs(out)[0]; assert.match(esc.text, /Para qual culto/, 'sem culto amanhã: pergunta qual');
+  assert.ok(JSON.stringify(esc.reply_markup).includes('rc|c2026-12-09-quarta'));
+  out = await botao(555, 'rc|c2026-12-09-quarta', esc.reply_markup);
+  const ed = out.find(x => x.metodo === 'editMessageText'); assert.ok(ed, 'prévia no lugar da pergunta');
+  assert.match(ed.text, /qua 09\/12 · Quarta/); assert.match(ed.text, /Canção Dois — <b>E<\/b>/); assert.match(ed.text, /Canção Três — <b>E<\/b> <i>\(Oferta \(instrumental\)\)<\/i>/);
+  assert.match(ed.text, /Passagem de som às 19:00h/); assert.match(ed.text, /playlist\?list=EXEMPLO/);
+  out = await botao(555, 'rp|c2026-12-09-quarta', ed.reply_markup);
+  const rep = ler('repertorios/c2026-12-09-quarta');
+  assert.deepEqual(rep.musicas.map(m => m.nome + '/' + m.tom), ['Canção Um/E', 'Canção Dois/E', 'Canção Três/E']);
+  assert.equal(rep.musicas[2].obs, 'Oferta (instrumental)'); assert.match(rep.obs, /Passagem de som/);
+  out = await texto(555, '/soberep'); assert.match(msgs(out)[0].text, /Cole o repertório/); }
 
 // 16) apelidos: o mesmo membro aparece com outro nome na escala
 { put('membros/caio@exemplo.com', { nome: 'Caio Mendes Filho', apelidos: ['Caio Mendes'], papel: 'integrante', email: 'caio@exemplo.com' });

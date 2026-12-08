@@ -14,7 +14,7 @@ const APP = 'https://nvmusicrp.github.io';
 const COMANDOS = [
   ['proximos', 'Seus próximos cultos'], ['escala', 'Próximos cultos com a banda'], ['repertorio', 'Repertório do próximo culto'],
   ['confirmar', 'Confirmar presença'], ['musica', 'Procurar música no acervo'], ['avisos', 'Horários e prazos'],
-  ['pendentes', 'Quem não confirmou (líder/gestor do app)'], ['ajuda', 'Tudo o que o robô faz'], ['parar', 'Deixar de receber avisos']
+  ['soberep', 'Publicar repertório (cole o texto)'], ['pendentes', 'Quem não confirmou (líder/gestor do app)'], ['ajuda', 'Tudo o que o robô faz'], ['parar', 'Deixar de receber avisos']
 ];
 
 async function segredo(token) {

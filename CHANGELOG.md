@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## App 2.15.2 + Robô 3.10 — 08/12/2026
+- Robô: **/soberep** + a mensagem do WhatsApp publica o repertório. Mostra a prévia com 📅 data e culto
+  para conferir; "Outro culto" troca; se não achar o culto (ex.: "amanhã" sem culto), pergunta com botões
+  os próximos cultos em que a pessoa pode publicar. Colar a lista sem comando continua funcionando.
+- Leitor de repertório (`lerWhatsApp`/`lerMusicasDeLinha`): marcadores `*`, `•`, `-`; tom entre `[ ]`
+  ou `( )`; caracteres invisíveis do WhatsApp; "repertório de hoje/amanhã" (`relativo`); títulos de seção
+  em negrito ("🤍 *Oferta (instrumental)*") viram `obs` da música seguinte; recados depois das músicas
+  ("Passagem de som às 19h") viram `obs` do repertório. O app mostra o `obs` de cada música.
+
 ## Robô 3.9 — 07/12/2026
 - Comando /conectados (gestor e "Gerenciar acessos"): lista quem já conectou o Telegram e quem ainda não.
 - Quando alguém conecta o Telegram (/start com o código do app), os gestores e quem tem "Gerenciar

@@ -331,20 +331,25 @@ var require_importadores = __commonJS({
         }
         return { cultos, ignoradas };
       }
-      const RE_MUSICA_TOM = /^\d+\s*[.)\-–]\s*(.+?)\s*[-–—:]\s*([A-G][#b♯♭]?m?[^\s]*)\s*$/;
-      const RE_MUSICA = /^\d+\s*[.)\-–]\s*(.+)$/;
+      const ITEM = "(?:\\d+\\s*[.)\\-\u2013]\\s*|[\u2022\xB7\u25AA\u25BA]\\s*|[*\\-\u2013]\\s+)";
+      const RE_MUSICA_TOM = new RegExp("^" + ITEM + "(.+?)\\s*[-\u2013\u2014:]\\s*([A-G][#b\u266F\u266D]?m?[^\\s]*)\\s*$");
+      const RE_MUSICA_TOM_COLCH = new RegExp("^" + ITEM + "(.+?)\\s*[\\[(]\\s*([A-G][#b\u266F\u266D]?m?[^\\s\\])]*)\\s*[\\])]\\s*$");
+      const RE_MUSICA = new RegExp("^" + ITEM + "(.+)$");
+      const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E]/g;
       function lerMusicasDeLinha(l) {
-        let m = l.match(RE_MUSICA_TOM);
+        l = String(l || "").replace(INVISIVEIS, "").trim();
+        if (/^[*_~]+[^*_~]+[*_~]+$/.test(l)) return null;
+        let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
         if (m) return { nome: m[1].replace(/\*/g, "").trim(), tom: m[2].replace("\u266F", "#").replace("\u266D", "b"), link: "" };
         m = l.match(RE_MUSICA);
-        return m ? { nome: m[1].replace(/\*/g, "").trim(), tom: "", link: "" } : null;
+        return m && m[1].replace(/[*_~\s]/g, "") ? { nome: m[1].replace(/\*/g, "").trim(), tom: "", link: "" } : null;
       }
       function lerWhatsApp(txt) {
         const RE_AND = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}:\d{2})\s*-\s*([^:]{1,60}):\s?(.*)$/;
         const RE_IOS = /^\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}:\d{2})(?::\d{2})?\]\s*([^:]{1,60}):\s?(.*)$/;
         const msgs = [];
         let cur = null;
-        for (let raw of String(txt || "").replace(/‎|‏|‪|‬/g, "").split(/\r?\n/)) {
+        for (let raw of String(txt || "").replace(INVISIVEIS, "").split(/\r?\n/)) {
           const m = raw.match(RE_AND) || raw.match(RE_IOS);
           if (m) {
             let y = +m[3];
@@ -365,7 +370,7 @@ var require_importadores = __commonJS({
           for (const raw of msg.linhas) {
             const l = raw.trim();
             if (/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l)) {
-              bloco = { titulo: l.replace(/\*/g, "").replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i, "").replace(/[:\-–]+$/, "").trim(), data: "", musicas: [], playlist: "", remetente: msg.remetente, dataMensagem: msg.data };
+              bloco = { titulo: l.replace(/\*/g, "").replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i, "").replace(/[:\-–]+$/, "").trim(), data: "", musicas: [], playlist: "", obs: [], secao: "", remetente: msg.remetente, dataMensagem: msg.data };
               reps.push(bloco);
               continue;
             }
@@ -384,20 +389,39 @@ var require_importadores = __commonJS({
             }
             const mus = lerMusicasDeLinha(l);
             if (mus) {
+              if (bloco.secao) {
+                mus.obs = bloco.secao;
+                bloco.obs.push(bloco.secao + ": " + mus.nome);
+                bloco.secao = "";
+              }
               bloco.musicas.push(mus);
               continue;
+            }
+            if (bloco.musicas.length) {
+              const limpo = l.replace(/[*_~]/g, "").replace(/^[^\p{L}\d(]+/u, "").replace(/^\((.*)\)$/, "$1").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+              if (!limpo || /^playlist:?$/i.test(limpo)) continue;
+              if (/^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u, "")) && limpo.length <= 40) bloco.secao = limpo;
+              else bloco.obs.push(limpo);
             }
           }
         }
         return reps.filter((r) => r.musicas.length).map((r) => {
-          const t = tipoDe2(r.titulo || "Culto");
+          const RE_REL = /(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/iu;
+          const mr = RE_REL.exec(r.titulo), rel = mr ? /^amanh/i.test(mr[2]) ? 1 : 0 : null;
+          const t = tipoDe2(r.titulo.replace(new RegExp(RE_REL.source, "giu"), "$1").trim() || "Culto");
+          if (rel !== null && !r.data && r.dataMensagem) {
+            const d = /* @__PURE__ */ new Date(r.dataMensagem + "T12:00");
+            d.setDate(d.getDate() + rel);
+            r.data = iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+          }
           let data = r.data, dataExplicita = !!r.data;
           if (!data && r.dataMensagem) {
             const d = /* @__PURE__ */ new Date(r.dataMensagem + "T12:00"), alvo = t.tipo === "Quarta" ? 3 : t.tipo === "Dom Manh\xE3" || t.tipo === "Dom Noite" ? 0 : null;
             if (alvo !== null) while (d.getDay() !== alvo) d.setDate(d.getDate() + 1);
             data = iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
           }
-          return { ...r, tipo: t.tipo, extra: t.extra, data, dataExplicita };
+          const { secao, ...resto } = r;
+          return { ...resto, obs: r.obs.join("\n"), relativo: rel, tipo: t.tipo, extra: t.extra, data: data || r.data, dataExplicita: dataExplicita || !!r.data };
         });
       }
       function lerRepertoriosPlanilha(linhas, opcoes) {
@@ -873,7 +897,7 @@ function textoAjuda(papel) {
   let t = "<b>Comandos</b>\n/proximos \u2014 seus pr\xF3ximos cultos\n/escala \u2014 pr\xF3ximos cultos com a banda\n/repertorio \u2014 repert\xF3rio do pr\xF3ximo culto\n/confirmar \u2014 confirmar presen\xE7a\n/musica nome \u2014 procurar no acervo (tom)\n/avisos \u2014 hor\xE1rios e prazos\n/parar \u2014 deixar de receber";
   if (papel === "escalador" || papel === "integrante") t += "\n\n<b>Gestor do App e l\xEDder de adora\xE7\xE3o do culto</b>\n/aviso 06/12 noite texto \u2014 mensagem para a banda\n/lembrar 06/12 noite \u2014 lembrete com hor\xE1rio e repert\xF3rio\n/pendentes 06/12 noite \u2014 quem n\xE3o confirmou (bot\xE3o Cobrar)";
   if (papel === "escalador") t += "\n\n<b>S\xF3 gestor do app</b>\n/aviso texto \u2014 mensagem para todos\n/trocar 06/12 noite Teclado Nome \u2014 muda a escala e avisa\n/rodar \u2014 verifica os avisos agora\n/backup \u2014 recebe o backup do app\n/conectados \u2014 quem j\xE1 conectou o Telegram";
-  if (papel === "escalador" || papel === "integrante") t += "\n\n<b>L\xEDder de adora\xE7\xE3o:</b> para publicar o repert\xF3rio, mande aqui a lista como no WhatsApp:\n<code>Repert\xF3rio domingo noite\n1. M\xFAsica \u2014 D\n2. Outra m\xFAsica \u2014 E\nhttps://link-da-playlist</code>";
+  if (papel === "escalador" || papel === "integrante") t += "\n\n<b>L\xEDder de adora\xE7\xE3o:</b> para publicar o repert\xF3rio, mande <b>/soberep</b> e cole a mensagem do WhatsApp (pode ser como voc\xEA j\xE1 manda para a banda):\n<code>/soberep\nSegue o repert\xF3rio de amanh\xE3:\n* M\xFAsica [ E ]\n* Outra m\xFAsica [ D ]\nhttps://link-da-playlist</code>\nO rob\xF4 mostra a data e o culto para voc\xEA conferir (ou escolher) antes de publicar.";
   return t;
 }
 function textoCultoCompleto(c, rep) {
@@ -1560,43 +1584,73 @@ async function tratarUpdate(u, ctx) {
       const r = await rodadaAvisos(ctx, { semEspera: true });
       return responder("Rodei os avisos agora: " + r.enviados + " enviado(s)" + (r.falhas ? ", " + r.falhas + " falha(s)" : "") + (r.naFila ? ", " + r.naFila + " na fila" : "") + ".");
     }
+    case "soberep":
+    case "subirrep":
+    case "repertorionovo":
+      return rascunhoRepertorio(resto, meu, chatId, ctx, true);
     case "":
       return rascunhoRepertorio(msg.text, meu, chatId, ctx);
     default:
       return responder("N\xE3o conhe\xE7o esse comando. " + textoAjuda(meu.papel));
   }
 }
-async function rascunhoRepertorio(texto, meu, chatId, ctx) {
-  const numeradas = texto.split(/\r?\n/).filter((l) => import_importadores.default.lerMusicasDeLinha(l.trim())).length;
-  if (numeradas < 2) return enviar2(ctx, chatId, "N\xE3o entendi. " + textoAjuda(meu.papel));
+async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
+  const linhasMus = texto.split(/\r?\n/).filter((l) => import_importadores.default.lerMusicasDeLinha(l.trim())).length;
+  if (linhasMus < (pedido ? 1 : 2)) return enviar2(ctx, chatId, pedido ? "Cole o repert\xF3rio depois do comando, uma m\xFAsica por linha. Exemplo:\n<code>/soberep\nRepert\xF3rio 09/12 quarta\n* Nome da m\xFAsica [ E ]\n* Outra m\xFAsica - D</code>" : "N\xE3o entendi. " + textoAjuda(meu.papel));
   if (meu.papel === "consulta") return enviar2(ctx, chatId, "Seu perfil \xE9 de consulta: s\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam repert\xF3rio.");
   const txt = /repert[oó]rio/i.test(texto) ? texto : "Repert\xF3rio\n" + texto;
   const r = (import_importadores.default.lerWhatsApp(txt) || [])[0];
-  if (!r || !r.musicas.length) return enviar2(ctx, chatId, "N\xE3o consegui ler as m\xFAsicas. Use uma por linha: <code>1. Nome da m\xFAsica \u2014 D</code>");
-  const { cultos, reps } = await cultosFuturos(ctx);
-  const doTipo = (x) => /manh|noite|quarta/i.test(r.titulo || "") ? tipoDe(x) === r.tipo : true;
-  const dt = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(r.titulo || "");
-  if (dt && !r.dataExplicita) {
-    const { data: hoje } = local(ctx.agora);
+  if (!r || !r.musicas.length) return enviar2(ctx, chatId, "N\xE3o consegui ler as m\xFAsicas. Use uma por linha: <code>* Nome da m\xFAsica [ E ]</code>");
+  const { cultos } = await cultosFuturos(ctx);
+  const { data: hoje } = local(ctx.agora);
+  const tit = String(r.titulo || "").replace(/(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/giu, "$1");
+  const doTipo = (x) => /manh|noite|quarta/i.test(tit) ? tipoDe(x) === r.tipo : true;
+  let data = "";
+  if (r.relativo === 0 || r.relativo === 1) {
+    const d = /* @__PURE__ */ new Date(hoje + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() + r.relativo);
+    data = d.toISOString().slice(0, 10);
+  }
+  const dt = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(tit);
+  if (!data && dt) {
     let ano = dt[3] ? +dt[3] < 100 ? 2e3 + +dt[3] : +dt[3] : +hoje.slice(0, 4);
     if (!dt[3] && +dt[2] < +hoje.slice(5, 7) - 6) ano++;
-    r.data = ano + "-" + String(dt[2]).padStart(2, "0") + "-" + String(dt[1]).padStart(2, "0");
-    r.dataExplicita = true;
+    data = ano + "-" + String(dt[2]).padStart(2, "0") + "-" + String(dt[1]).padStart(2, "0");
   }
-  let c = null;
-  if (r.dataExplicita && r.data) {
-    const doDia = cultos.filter((x) => x.data === r.data);
-    c = doDia.find(doTipo) || (doDia.length === 1 ? doDia[0] : null);
-  } else {
-    const liderados = cultos.filter((x) => ehMeuNome(meu, x.lider));
-    c = liderados.find(doTipo) || liderados[0] || null;
+  if (!data && r.dataExplicita && r.data) data = r.data;
+  const podeEm = (x) => temPerm(meu, "escala") || ehMeuNome(meu, x.lider);
+  let candidatos = data ? cultos.filter((x) => x.data === data) : cultos.filter((x) => ehMeuNome(meu, x.lider));
+  if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
+  if (candidatos.length === 1 && !podeEm(candidatos[0])) {
+    const x = candidatos[0];
+    return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(x)) + " \xB7 " + dataCurta(x.data) + " \xE9 " + h(x.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");
   }
-  if (!c) return enviar2(ctx, chatId, "N\xE3o achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repert\xF3rio 06/12 domingo noite</code>" + (meu.papel !== "escalador" ? "\n\n(Voc\xEA s\xF3 pode publicar nos cultos em que \xE9 o l\xEDder.)" : ""));
-  if (!temPerm(meu, "escala") && !ehMeuNome(meu, c.lider)) return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(c)) + " \xB7 " + dataCurta(c.data) + " \xE9 " + h(c.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");
-  await ctx.fs.set("privado/rasc_" + chatId, { cid: c.id, musicas: r.musicas.map((m) => ({ nome: m.nome, tom: m.tom || "", link: "" })), playlist: r.playlist || "", em: ctx.agora, email: meu.email });
-  const atual = reps[c.id];
-  const prev = "\u{1F4DD} <b>Pr\xE9via do repert\xF3rio</b>\n<b>" + h(tituloDe(c)) + "</b> \xB7 " + h(dataCurta(c.data)) + (c.lider ? "\nL\xEDder de adora\xE7\xE3o: " + h(c.lider) : "") + "\n\n" + r.musicas.map((m, i) => i + 1 + ". " + h(m.nome) + (m.tom ? " \u2014 <b>" + h(m.tom) + "</b>" : " \u2014 <i>sem tom</i>")).join("\n") + (r.playlist ? "\n\n\u25B6\uFE0F Playlist: " + h(r.playlist) : "") + (atual && (atual.musicas || []).length ? "\n\n\u26A0\uFE0F Este culto j\xE1 tem um repert\xF3rio (" + atual.musicas.length + " m\xFAsicas). Publicar vai substituir." : "") + "\n\nA banda \xE9 avisada alguns minutos depois de publicar.";
-  return enviar2(ctx, chatId, prev, { inline_keyboard: [[{ text: "\u{1F4E4} Publicar", callback_data: "rp|" + c.id.slice(0, 60) }, { text: "Cancelar", callback_data: "rx|" }]] });
+  const c = candidatos.length === 1 && podeEm(candidatos[0]) ? candidatos[0] : null;
+  await ctx.fs.set("privado/rasc_" + chatId, {
+    cid: c ? c.id : "",
+    musicas: r.musicas.map((m) => ({ nome: m.nome, tom: m.tom || "", link: "", ...m.obs ? { obs: m.obs } : {} })),
+    playlist: r.playlist || "",
+    obs: r.obs || "",
+    em: ctx.agora,
+    email: meu.email
+  });
+  if (c) return mostrarPrevia(ctx, chatId, c);
+  return escolherCulto(ctx, chatId, meu, cultos, data ? "N\xE3o achei um culto seu em " + dataCurta(data) + ". " : "");
+}
+async function escolherCulto(ctx, chatId, meu, cultos, prefixo, editar) {
+  const lista2 = cultos.filter((x) => temPerm(meu, "escala") || ehMeuNome(meu, x.lider)).slice(0, 8);
+  if (!lista2.length) return enviar2(ctx, chatId, (prefixo || "") + "Voc\xEA n\xE3o \xE9 o l\xEDder de adora\xE7\xE3o de nenhum culto pr\xF3ximo. S\xF3 o l\xEDder do culto ou o gestor do app publicam o repert\xF3rio.");
+  const teclado = { inline_keyboard: lista2.map((x) => [{ text: dataCurta(x.data) + " \xB7 " + tituloDe(x) + (x.lider ? " \xB7 " + x.lider.split(" ")[0] : ""), callback_data: "rc|" + x.id.slice(0, 60) }]).concat([[{ text: "Cancelar", callback_data: "rx|" }]]) };
+  const t = (prefixo || "") + "\u{1F4C5} <b>Para qual culto \xE9 este repert\xF3rio?</b>";
+  return editar ? editar(t, teclado) : enviar2(ctx, chatId, t, teclado);
+}
+async function mostrarPrevia(ctx, chatId, c, editar) {
+  const rasc = await ctx.fs.get("privado/rasc_" + chatId);
+  if (!rasc) return;
+  const atual = await ctx.fs.get("repertorios/" + c.id);
+  const prev = "\u{1F4DD} <b>Pr\xE9via do repert\xF3rio</b>\n\u{1F4C5} <b>" + h(dataCurta(c.data)) + " \xB7 " + h(tituloDe(c)) + "</b>" + (c.hora ? " \xB7 " + h(c.hora) : "") + (c.lider ? "\nL\xEDder de adora\xE7\xE3o: " + h(c.lider) : "") + "\n\n" + rasc.musicas.map((m, i) => i + 1 + ". " + h(m.nome) + (m.tom ? " \u2014 <b>" + h(m.tom) + "</b>" : " \u2014 <i>sem tom</i>") + (m.obs ? " <i>(" + h(m.obs) + ")</i>" : "")).join("\n") + (rasc.playlist ? "\n\n\u25B6\uFE0F Playlist: " + h(rasc.playlist) : "") + (rasc.obs ? "\n\n\u{1F4CC} " + h(rasc.obs).replace(/\n/g, "\n\u{1F4CC} ") : "") + (atual && (atual.musicas || []).length ? "\n\n\u26A0\uFE0F Este culto j\xE1 tem um repert\xF3rio (" + atual.musicas.length + " m\xFAsicas). Publicar vai substituir." : "") + "\n\nConfira a data e o culto. A banda \xE9 avisada alguns minutos depois de publicar.";
+  const teclado = { inline_keyboard: [[{ text: "\u{1F4E4} Publicar", callback_data: "rp|" + c.id.slice(0, 60) }], [{ text: "\u{1F4C5} Outro culto", callback_data: "ro|" }, { text: "Cancelar", callback_data: "rx|" }]] };
+  return editar ? editar(prev, teclado) : enviar2(ctx, chatId, prev, teclado);
 }
 async function tratarBotao(q, ctx) {
   const chatId = q.message && q.message.chat && q.message.chat.id;
@@ -1657,6 +1711,25 @@ async function tratarBotao(q, ctx) {
     });
     return aviso("Liberado como " + PAPEL_NOME[papel] + ".");
   }
+  const editarMsg = (texto, teclado) => ctx.tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text: texto, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: teclado });
+  if (acao === "rc" || acao === "ro") {
+    const rasc = await ctx.fs.get("privado/rasc_" + chatId);
+    if (!rasc || ctx.agora - (rasc.em || 0) > 24 * 3600 * 1e3) {
+      await trocarBotoes(null);
+      return aviso("Essa pr\xE9via expirou. Mande a lista de novo.", true);
+    }
+    const { cultos } = await cultosFuturos(ctx);
+    if (acao === "ro") {
+      await escolherCulto(ctx, chatId, meu, cultos, "", editarMsg);
+      return aviso("");
+    }
+    const c = cultos.find((x) => x.id.startsWith(valor));
+    if (!c) return aviso("Esse culto n\xE3o est\xE1 mais na lista.", true);
+    if (!temPerm(meu, "escala") && !ehMeuNome(meu, c.lider)) return aviso("S\xF3 o l\xEDder de adora\xE7\xE3o desse culto ou o gestor do app publicam.", true);
+    await ctx.fs.set("privado/rasc_" + chatId, { ...rasc, cid: c.id });
+    await mostrarPrevia(ctx, chatId, c, editarMsg);
+    return aviso("");
+  }
   if (acao === "rx") {
     await ctx.fs.del("privado/rasc_" + chatId);
     await trocarBotoes(null);
@@ -1675,7 +1748,7 @@ async function tratarBotao(q, ctx) {
     await ctx.fs.set("repertorios/" + c.id, {
       musicas: r.musicas,
       playlist: r.playlist || atual && atual.playlist || "",
-      obs: atual && atual.obs || "",
+      obs: r.obs || atual && atual.obs || "",
       data: c.data || "",
       titulo: tituloDe(c),
       lider: c.lider || "",
@@ -1698,6 +1771,7 @@ var COMANDOS = [
   ["confirmar", "Confirmar presen\xE7a"],
   ["musica", "Procurar m\xFAsica no acervo"],
   ["avisos", "Hor\xE1rios e prazos"],
+  ["soberep", "Publicar repert\xF3rio (cole o texto)"],
   ["pendentes", "Quem n\xE3o confirmou (l\xEDder/gestor do app)"],
   ["ajuda", "Tudo o que o rob\xF4 faz"],
   ["parar", "Deixar de receber avisos"]

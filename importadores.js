@@ -252,20 +252,26 @@ function lerEscalaPlanilha(linhas, opcoes){
    "Exportar conversa" (Android: "29/11/2026 10:15 - Nome: ..." ;
    iPhone: "[29/11/26, 10:15:32] Nome: ...").
 --------------------------------------------------------------------- */
-const RE_MUSICA_TOM = /^\d+\s*[.)\-–]\s*(.+?)\s*[-–—:]\s*([A-G][#b♯♭]?m?[^\s]*)\s*$/;
-const RE_MUSICA = /^\d+\s*[.)\-–]\s*(.+)$/;
+// Início de item: "1." "2)" ou marcador "*", "•", "-", "·", "▪" (como vem do WhatsApp)
+const ITEM = '(?:\\d+\\s*[.)\\-–]\\s*|[•·▪►]\\s*|[*\\-–]\\s+)';   // "*" e "-" precisam de espaço (senão é negrito/hífen)
+const RE_MUSICA_TOM = new RegExp('^'+ITEM+'(.+?)\\s*[-–—:]\\s*([A-G][#b♯♭]?m?[^\\s]*)\\s*$');
+const RE_MUSICA_TOM_COLCH = new RegExp('^'+ITEM+'(.+?)\\s*[\\[(]\\s*([A-G][#b♯♭]?m?[^\\s\\])]*)\\s*[\\])]\\s*$');   // "Nome [ E ]" ou "Nome (Am)"
+const RE_MUSICA = new RegExp('^'+ITEM+'(.+)$');
+const INVISIVEIS = /[\u200B-\u200F\u2060\uFEFF\u202A-\u202E]/g;
 function lerMusicasDeLinha(l){
-  let m = l.match(RE_MUSICA_TOM);
+  l = String(l||'').replace(INVISIVEIS,'').trim();
+  if(/^[*_~]+[^*_~]+[*_~]+$/.test(l)) return null;   // *Título em negrito* (seção, não música)
+  let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
   if(m) return {nome:m[1].replace(/\*/g,'').trim(), tom:m[2].replace('♯','#').replace('♭','b'), link:''};
   m = l.match(RE_MUSICA);
-  return m ? {nome:m[1].replace(/\*/g,'').trim(), tom:'', link:''} : null;
+  return m && m[1].replace(/[*_~\s]/g,'') ? {nome:m[1].replace(/\*/g,'').trim(), tom:'', link:''} : null;
 }
 function lerWhatsApp(txt){
   const RE_AND = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}:\d{2})\s*-\s*([^:]{1,60}):\s?(.*)$/;
   const RE_IOS = /^\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}:\d{2})(?::\d{2})?\]\s*([^:]{1,60}):\s?(.*)$/;
   const msgs = [];
   let cur = null;
-  for(let raw of String(txt||'').replace(/‎|‏|‪|‬/g,'').split(/\r?\n/)){
+  for(let raw of String(txt||'').replace(INVISIVEIS,'').split(/\r?\n/)){
     const m = raw.match(RE_AND) || raw.match(RE_IOS);
     if(m){ let y = +m[3]; if(y < 100) y += 2000; cur = {data:iso(y, +m[2], +m[1]), remetente:m[5].trim(), linhas:[m[6]]}; msgs.push(cur); }
     else { if(!cur){ cur = {data:'', remetente:'', linhas:[]}; msgs.push(cur); } cur.linhas.push(raw); }
@@ -276,7 +282,7 @@ function lerWhatsApp(txt){
     for(const raw of msg.linhas){
       const l = raw.trim();
       if(/repert[oó]rio/i.test(l) && !RE_MUSICA.test(l)){
-        bloco = {titulo:l.replace(/\*/g,'').replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i,'').replace(/[:\-–]+$/,'').trim(), data:'', musicas:[], playlist:'', remetente:msg.remetente, dataMensagem:msg.data};
+        bloco = {titulo:l.replace(/\*/g,'').replace(/^.*?repert[oó]rio\s*(d[eoa]s?\s+)?/i,'').replace(/[:\-–]+$/,'').trim(), data:'', musicas:[], playlist:'', obs:[], secao:'', remetente:msg.remetente, dataMensagem:msg.data};
         reps.push(bloco); continue;
       }
       if(!bloco || !l) continue;
@@ -284,11 +290,21 @@ function lerWhatsApp(txt){
       if(url && !RE_MUSICA.test(l)){ if(!bloco.playlist) bloco.playlist = url[0]; continue; }
       if(!bloco.data && !bloco.musicas.length){ const d = dataDe(l.replace(/\*/g,''), msg.data ? +msg.data.slice(0,4) : undefined); if(d){ bloco.data = d; continue; } }
       const mus = lerMusicasDeLinha(l);
-      if(mus){ bloco.musicas.push(mus); continue; }
+      if(mus){ if(bloco.secao){ mus.obs = bloco.secao; bloco.obs.push(bloco.secao+': '+mus.nome); bloco.secao = ''; } bloco.musicas.push(mus); continue; }
+      // depois da 1ª música: títulos de seção ("🤍 *Oferta (instrumental)*") e recados ("Passagem de som às 19h")
+      if(bloco.musicas.length){
+        const limpo = l.replace(/[*_~]/g,'').replace(/^[^\p{L}\d(]+/u,'').replace(/^\((.*)\)$/,'$1').replace(/\s+/g,' ').replace(/\(\s+/g,'(').replace(/\s+\)/g,')').trim();
+        if(!limpo || /^playlist:?$/i.test(limpo)) continue;
+        if(/^[*_~]/.test(l.replace(/^[^\p{L}\d*_~(]+/u,'')) && limpo.length <= 40) bloco.secao = limpo; else bloco.obs.push(limpo);
+      }
     }
   }
   return reps.filter(r => r.musicas.length).map(r => {
-    const t = tipoDe(r.titulo || 'Culto');
+    // "repertório de amanhã" / "de hoje": a data vem do dia em que a mensagem foi mandada
+    const RE_REL = /(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/iu;
+    const mr = RE_REL.exec(r.titulo), rel = mr ? (/^amanh/i.test(mr[2]) ? 1 : 0) : null;
+    const t = tipoDe(r.titulo.replace(new RegExp(RE_REL.source,'giu'),'$1').trim() || 'Culto');
+    if(rel !== null && !r.data && r.dataMensagem){ const d = new Date(r.dataMensagem+'T12:00'); d.setDate(d.getDate()+rel); r.data = iso(d.getFullYear(), d.getMonth()+1, d.getDate()); }
     // sem data na mensagem: usa o próximo dia do tipo de culto a partir da data da mensagem
     let data = r.data, dataExplicita = !!r.data;
     if(!data && r.dataMensagem){
@@ -296,7 +312,8 @@ function lerWhatsApp(txt){
       if(alvo !== null) while(d.getDay() !== alvo) d.setDate(d.getDate()+1);
       data = iso(d.getFullYear(), d.getMonth()+1, d.getDate());
     }
-    return {...r, tipo:t.tipo, extra:t.extra, data, dataExplicita};
+    const {secao, ...resto} = r;
+    return {...resto, obs:r.obs.join('\n'), relativo:rel, tipo:t.tipo, extra:t.extra, data:data||r.data, dataExplicita:dataExplicita||!!r.data};
   });
 }
 

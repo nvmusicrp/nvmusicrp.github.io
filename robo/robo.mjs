@@ -266,6 +266,8 @@ export async function tratarUpdate(u, ctx) {
       const r = await rodadaAvisos(ctx, { semEspera: true });
       return responder('Rodei os avisos agora: ' + r.enviados + ' enviado(s)' + (r.falhas ? ', ' + r.falhas + ' falha(s)' : '') + (r.naFila ? ', ' + r.naFila + ' na fila' : '') + '.');
     }
+    case 'soberep': case 'subirrep': case 'repertorionovo':
+      return rascunhoRepertorio(resto, meu, chatId, ctx, true);
     case '':
       return rascunhoRepertorio(msg.text, meu, chatId, ctx);
     default:
@@ -274,41 +276,60 @@ export async function tratarUpdate(u, ctx) {
 }
 
 // ---------- Líder publica o repertório mandando a lista ----------
-async function rascunhoRepertorio(texto, meu, chatId, ctx) {
-  const numeradas = texto.split(/\r?\n/).filter(l => Imp.lerMusicasDeLinha(l.trim())).length;
-  if (numeradas < 2) return enviar(ctx, chatId, 'Não entendi. ' + N.textoAjuda(meu.papel));
+async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
+  const linhasMus = texto.split(/\r?\n/).filter(l => Imp.lerMusicasDeLinha(l.trim())).length;
+  if (linhasMus < (pedido ? 1 : 2)) return enviar(ctx, chatId, pedido
+    ? 'Cole o repertório depois do comando, uma música por linha. Exemplo:\n<code>/soberep\nRepertório 09/12 quarta\n* Nome da música [ E ]\n* Outra música - D</code>'
+    : 'Não entendi. ' + N.textoAjuda(meu.papel));
   if (meu.papel === 'consulta') return enviar(ctx, chatId, 'Seu perfil é de consulta: só o líder de adoração do culto ou o gestor do app publicam repertório.');
   const txt = /repert[oó]rio/i.test(texto) ? texto : 'Repertório\n' + texto;
   const r = (Imp.lerWhatsApp(txt) || [])[0];
-  if (!r || !r.musicas.length) return enviar(ctx, chatId, 'Não consegui ler as músicas. Use uma por linha: <code>1. Nome da música — D</code>');
-  const { cultos, reps } = await cultosFuturos(ctx);
-  const doTipo = x => /manh|noite|quarta/i.test(r.titulo || '') ? N.tipoDe(x) === r.tipo : true;
-  // data escrita na própria linha do título ("Repertório 06/12 domingo noite")
-  const dt = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(r.titulo || '');
-  if (dt && !r.dataExplicita) {
-    const { data: hoje } = N.local(ctx.agora);
+  if (!r || !r.musicas.length) return enviar(ctx, chatId, 'Não consegui ler as músicas. Use uma por linha: <code>* Nome da música [ E ]</code>');
+  const { cultos } = await cultosFuturos(ctx);
+  const { data: hoje } = N.local(ctx.agora);
+  const tit = String(r.titulo || '').replace(/(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/giu, '$1');
+  const doTipo = x => /manh|noite|quarta/i.test(tit) ? N.tipoDe(x) === r.tipo : true;
+  let data = '';
+  // "repertório de amanhã" / "de hoje"
+  if (r.relativo === 0 || r.relativo === 1) { const d = new Date(hoje + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + r.relativo); data = d.toISOString().slice(0, 10); }
+  // data escrita no título ("Repertório 06/12 domingo noite") ou numa linha logo abaixo
+  const dt = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(tit);
+  if (!data && dt) {
     let ano = dt[3] ? (+dt[3] < 100 ? 2000 + +dt[3] : +dt[3]) : +hoje.slice(0, 4);
     if (!dt[3] && +dt[2] < +hoje.slice(5, 7) - 6) ano++;
-    r.data = ano + '-' + String(dt[2]).padStart(2, '0') + '-' + String(dt[1]).padStart(2, '0'); r.dataExplicita = true;
+    data = ano + '-' + String(dt[2]).padStart(2, '0') + '-' + String(dt[1]).padStart(2, '0');
   }
-  let c = null;
-  if (r.dataExplicita && r.data) {
-    const doDia = cultos.filter(x => x.data === r.data);
-    c = doDia.find(doTipo) || (doDia.length === 1 ? doDia[0] : null);
-  } else {
-    const liderados = cultos.filter(x => N.ehMeuNome(meu, x.lider));
-    c = liderados.find(doTipo) || liderados[0] || null;
-  }
-  if (!c) return enviar(ctx, chatId, 'Não achei o culto. Coloque a data na primeira linha, por exemplo:\n<code>Repertório 06/12 domingo noite</code>' + (meu.papel !== 'escalador' ? '\n\n(Você só pode publicar nos cultos em que é o líder.)' : ''));
-  if (!N.temPerm(meu, 'escala') && !N.ehMeuNome(meu, c.lider)) return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(c)) + ' · ' + N.dataCurta(c.data) + ' é ' + N.h(c.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.');
-  await ctx.fs.set('privado/rasc_' + chatId, { cid: c.id, musicas: r.musicas.map(m => ({ nome: m.nome, tom: m.tom || '', link: '' })), playlist: r.playlist || '', em: ctx.agora, email: meu.email });
-  const atual = reps[c.id];
-  const prev = '📝 <b>Prévia do repertório</b>\n<b>' + N.h(N.tituloDe(c)) + '</b> · ' + N.h(N.dataCurta(c.data)) + (c.lider ? '\nLíder de adoração: ' + N.h(c.lider) : '') + '\n\n'
-    + r.musicas.map((m, i) => (i + 1) + '. ' + N.h(m.nome) + (m.tom ? ' — <b>' + N.h(m.tom) + '</b>' : ' — <i>sem tom</i>')).join('\n')
-    + (r.playlist ? '\n\n▶️ Playlist: ' + N.h(r.playlist) : '')
+  if (!data && r.dataExplicita && r.data) data = r.data;
+  const podeEm = x => N.temPerm(meu, 'escala') || N.ehMeuNome(meu, x.lider);
+  let candidatos = data ? cultos.filter(x => x.data === data) : cultos.filter(x => N.ehMeuNome(meu, x.lider));
+  if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
+  if (candidatos.length === 1 && !podeEm(candidatos[0])) { const x = candidatos[0];
+    return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(x)) + ' · ' + N.dataCurta(x.data) + ' é ' + N.h(x.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.'); }
+  const c = candidatos.length === 1 && podeEm(candidatos[0]) ? candidatos[0] : null;
+  await ctx.fs.set('privado/rasc_' + chatId, { cid: c ? c.id : '', musicas: r.musicas.map(m => ({ nome: m.nome, tom: m.tom || '', link: '', ...(m.obs ? { obs: m.obs } : {}) })),
+    playlist: r.playlist || '', obs: r.obs || '', em: ctx.agora, email: meu.email });
+  if (c) return mostrarPrevia(ctx, chatId, c);
+  return escolherCulto(ctx, chatId, meu, cultos, data ? 'Não achei um culto seu em ' + N.dataCurta(data) + '. ' : '');
+}
+// Lista os próximos cultos em que a pessoa pode publicar, para ela tocar no certo
+async function escolherCulto(ctx, chatId, meu, cultos, prefixo, editar) {
+  const lista = cultos.filter(x => N.temPerm(meu, 'escala') || N.ehMeuNome(meu, x.lider)).slice(0, 8);
+  if (!lista.length) return enviar(ctx, chatId, (prefixo || '') + 'Você não é o líder de adoração de nenhum culto próximo. Só o líder do culto ou o gestor do app publicam o repertório.');
+  const teclado = { inline_keyboard: lista.map(x => [{ text: N.dataCurta(x.data) + ' · ' + N.tituloDe(x) + (x.lider ? ' · ' + x.lider.split(' ')[0] : ''), callback_data: 'rc|' + x.id.slice(0, 60) }]).concat([[{ text: 'Cancelar', callback_data: 'rx|' }]]) };
+  const t = (prefixo || '') + '📅 <b>Para qual culto é este repertório?</b>';
+  return editar ? editar(t, teclado) : enviar(ctx, chatId, t, teclado);
+}
+async function mostrarPrevia(ctx, chatId, c, editar) {
+  const rasc = await ctx.fs.get('privado/rasc_' + chatId); if (!rasc) return;
+  const atual = await ctx.fs.get('repertorios/' + c.id);
+  const prev = '📝 <b>Prévia do repertório</b>\n📅 <b>' + N.h(N.dataCurta(c.data)) + ' · ' + N.h(N.tituloDe(c)) + '</b>' + (c.hora ? ' · ' + N.h(c.hora) : '') + (c.lider ? '\nLíder de adoração: ' + N.h(c.lider) : '') + '\n\n'
+    + rasc.musicas.map((m, i) => (i + 1) + '. ' + N.h(m.nome) + (m.tom ? ' — <b>' + N.h(m.tom) + '</b>' : ' — <i>sem tom</i>') + (m.obs ? ' <i>(' + N.h(m.obs) + ')</i>' : '')).join('\n')
+    + (rasc.playlist ? '\n\n▶️ Playlist: ' + N.h(rasc.playlist) : '')
+    + (rasc.obs ? '\n\n📌 ' + N.h(rasc.obs).replace(/\n/g, '\n📌 ') : '')
     + (atual && (atual.musicas || []).length ? '\n\n⚠️ Este culto já tem um repertório (' + atual.musicas.length + ' músicas). Publicar vai substituir.' : '')
-    + '\n\nA banda é avisada alguns minutos depois de publicar.';
-  return enviar(ctx, chatId, prev, { inline_keyboard: [[{ text: '📤 Publicar', callback_data: 'rp|' + c.id.slice(0, 60) }, { text: 'Cancelar', callback_data: 'rx|' }]] });
+    + '\n\nConfira a data e o culto. A banda é avisada alguns minutos depois de publicar.';
+  const teclado = { inline_keyboard: [[{ text: '📤 Publicar', callback_data: 'rp|' + c.id.slice(0, 60) }], [{ text: '📅 Outro culto', callback_data: 'ro|' }, { text: 'Cancelar', callback_data: 'rx|' }]] };
+  return editar ? editar(prev, teclado) : enviar(ctx, chatId, prev, teclado);
 }
 
 // ---------- Botões ----------
@@ -374,6 +395,18 @@ async function tratarBotao(q, ctx) {
   }
 
   // Publicar repertório
+  const editarMsg = (texto, teclado) => ctx.tg('editMessageText', { chat_id: chatId, message_id: q.message.message_id, text: texto, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: teclado });
+  if (acao === 'rc' || acao === 'ro') {
+    const rasc = await ctx.fs.get('privado/rasc_' + chatId);
+    if (!rasc || (ctx.agora - (rasc.em || 0)) > 24 * 3600 * 1000) { await trocarBotoes(null); return aviso('Essa prévia expirou. Mande a lista de novo.', true); }
+    const { cultos } = await cultosFuturos(ctx);
+    if (acao === 'ro') { await escolherCulto(ctx, chatId, meu, cultos, '', editarMsg); return aviso(''); }
+    const c = cultos.find(x => x.id.startsWith(valor));
+    if (!c) return aviso('Esse culto não está mais na lista.', true);
+    if (!N.temPerm(meu, 'escala') && !N.ehMeuNome(meu, c.lider)) return aviso('Só o líder de adoração desse culto ou o gestor do app publicam.', true);
+    await ctx.fs.set('privado/rasc_' + chatId, { ...rasc, cid: c.id });
+    await mostrarPrevia(ctx, chatId, c, editarMsg); return aviso('');
+  }
   if (acao === 'rx') { await ctx.fs.del('privado/rasc_' + chatId); await trocarBotoes(null); return aviso('Cancelado.'); }
   if (acao === 'rp') {
     const r = await ctx.fs.get('privado/rasc_' + chatId);
@@ -382,7 +415,7 @@ async function tratarBotao(q, ctx) {
     if (!c) return aviso('Esse culto não existe mais.', true);
     if (!N.temPerm(meu, 'escala') && !N.ehMeuNome(meu, c.lider)) return aviso('Só o líder de adoração do culto ou o gestor do app publicam.', true);
     const atual = await ctx.fs.get('repertorios/' + c.id);
-    await ctx.fs.set('repertorios/' + c.id, { musicas: r.musicas, playlist: r.playlist || (atual && atual.playlist) || '', obs: (atual && atual.obs) || '',
+    await ctx.fs.set('repertorios/' + c.id, { musicas: r.musicas, playlist: r.playlist || (atual && atual.playlist) || '', obs: r.obs || (atual && atual.obs) || '',
       data: c.data || '', titulo: N.tituloDe(c), lider: c.lider || '', atualizado: ctx.agora, por: meu.email });
     await ctx.fs.del('privado/rasc_' + chatId);
     await trocarBotoes({ inline_keyboard: [[{ text: '✅ Publicado — ver no app', url: ctx.app + '/#ver-' + c.id }]] });
