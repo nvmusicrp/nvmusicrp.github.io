@@ -267,6 +267,14 @@ function lerMusicasDeLinha(l){
   const x = l.match(RE_MUSICA_TOM_EXTRA);
   if(x && !l.match(RE_MUSICA_TOM)) return {nome:x[1].replace(/\*/g,'').trim(), tom:x[2].replace('♯','#').replace('♭','b'), link:'', obs:x[3].replace(/[*_]/g,'').trim()};
   let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
+  // Sem número nem marcador (o Telegram tira a numeração ao colar): "Nome: G", "Nome - Am", "Nome [E]", "Nome: G com VS"
+  if(!m && !RE_MUSICA.test(l) && !/https?:|repert[oó]rio/i.test(l) && !/^(tom|tonalidade|culto|data|dia|hora|hor[áa]rio|l[íi]der|ministro|ministra|banda|vocal|teclado|guitarra|viol[ãa]o|baixo|bateria)\s*[-–—:]/i.test(l)){
+    const s1 = l.match(new RegExp('^([^\\[\\]():]{2,60}?)\\s*(?:[-–—:]\\s*|[\\[(]\\s*)('+TOM+')\\s*[\\])]?\\s*$'));
+    if(s1) return {nome:s1[1].replace(/\*/g,'').trim(), tom:s1[2].replace('♯','#').replace('♭','b'), link:''};
+    const s2 = l.match(new RegExp('^([^\\[\\]():]{2,60}?)\\s*[-–—:]\\s*('+TOM+')\\s+([^\\d]{1,12})$'));
+    if(s2) return {nome:s2[1].replace(/\*/g,'').trim(), tom:s2[2].replace('♯','#').replace('♭','b'), link:'', obs:s2[3].replace(/[*_]/g,'').trim()};
+    return null;
+  }
   if(m) return {nome:m[1].replace(/\*/g,'').trim(), tom:m[2].replace('♯','#').replace('♭','b'), link:''};
   m = l.match(RE_MUSICA);
   return m && m[1].replace(/[*_~\s]/g,'') ? {nome:m[1].replace(/\*/g,'').trim(), tom:'', link:''} : null;

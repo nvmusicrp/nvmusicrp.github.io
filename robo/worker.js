@@ -345,6 +345,13 @@ var require_importadores = __commonJS({
         const x = l.match(RE_MUSICA_TOM_EXTRA);
         if (x && !l.match(RE_MUSICA_TOM)) return { nome: x[1].replace(/\*/g, "").trim(), tom: x[2].replace("\u266F", "#").replace("\u266D", "b"), link: "", obs: x[3].replace(/[*_]/g, "").trim() };
         let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
+        if (!m && !RE_MUSICA.test(l) && !/https?:|repert[oó]rio/i.test(l) && !/^(tom|tonalidade|culto|data|dia|hora|hor[áa]rio|l[íi]der|ministro|ministra|banda|vocal|teclado|guitarra|viol[ãa]o|baixo|bateria)\s*[-–—:]/i.test(l)) {
+          const s1 = l.match(new RegExp("^([^\\[\\]():]{2,60}?)\\s*(?:[-\u2013\u2014:]\\s*|[\\[(]\\s*)(" + TOM + ")\\s*[\\])]?\\s*$"));
+          if (s1) return { nome: s1[1].replace(/\*/g, "").trim(), tom: s1[2].replace("\u266F", "#").replace("\u266D", "b"), link: "" };
+          const s2 = l.match(new RegExp("^([^\\[\\]():]{2,60}?)\\s*[-\u2013\u2014:]\\s*(" + TOM + ")\\s+([^\\d]{1,12})$"));
+          if (s2) return { nome: s2[1].replace(/\*/g, "").trim(), tom: s2[2].replace("\u266F", "#").replace("\u266D", "b"), link: "", obs: s2[3].replace(/[*_]/g, "").trim() };
+          return null;
+        }
         if (m) return { nome: m[1].replace(/\*/g, "").trim(), tom: m[2].replace("\u266F", "#").replace("\u266D", "b"), link: "" };
         m = l.match(RE_MUSICA);
         return m && m[1].replace(/[*_~\s]/g, "") ? { nome: m[1].replace(/\*/g, "").trim(), tom: "", link: "" } : null;

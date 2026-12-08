@@ -354,6 +354,11 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   assert.match(pv, /dom 06\/12 · Domingo manhã|Dom Manhã|manhã/i, 'escolheu o próximo domingo de manhã');
   assert.match(pv, /Canção A — <b>G<\/b> <i>\(com 🆚\)<\/i>/); assert.match(pv, /Canção C — <b>B<\/b>/);
   assert.match(pv, /PASSAGEM DE SOM: 08:15h/); assert.match(pv, /list=Y/); assert.ok(!/Até lá/.test(pv));
+  await botao(555, 'rx|', msgs(out)[0].reply_markup);
+  // colado no Telegram: sem numeração, sem linhas em branco, negrito vira texto puro
+  const m3 = 'https://youtube.com/playlist?list=Z\nQueridos amigos. Segue o repertório de domingo de manhã.\nTema do culto.🙏🏽\nCanção A: G com 🆚\nCanção B: G\nCanção C: B\nOfertório: @Fulano será o DM.\nPASSAGEM DE SOM: 08:15h ⚠️\nAté lá!';
+  out = await texto(555, '/soberep ' + m3); const pv3 = msgs(out)[0].text;
+  assert.match(pv3, /Prévia do repertório/); assert.match(pv3, /3\. Canção C — <b>B<\/b>/); assert.match(pv3, /Ofertório: @Fulano será o DM/);
   await botao(555, 'rx|', msgs(out)[0].reply_markup); }
 
 // 16) apelidos: o mesmo membro aparece com outro nome na escala

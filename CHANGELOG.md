@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.15.4 + Robô 3.10.2 — 08/12/2026
+- Ao colar no Telegram, a numeração "1)" e o negrito somem. O leitor agora aceita música sem número nem
+  marcador ("Nome: G", "Nome - Am", "Nome [E]", "Nome: G com VS"), ignorando rótulos como "Tom:", "Culto:",
+  "Líder:" e linhas com números depois do tom (ex.: horários).
+
 ## App 2.15.3 + Robô 3.10.1 — 08/12/2026
 - Leitor de repertório: "1) Nome: *G* com VS" (tom em negrito, texto depois do tom vira obs da música);
   link da playlist antes da frase do repertório; frase de tema e recados (inclusive antes das músicas)
