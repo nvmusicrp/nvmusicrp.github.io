@@ -288,7 +288,6 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   const { cultos } = await cultosFuturos(ctx);
   const { data: hoje } = N.local(ctx.agora);
   const tit = String(r.titulo || '').replace(/(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/giu, '$1');
-  const doTipo = x => /manh|noite|quarta/i.test(tit) ? N.tipoDe(x) === r.tipo : true;
   let data = '';
   // "repertório de amanhã" / "de hoje"
   if (r.relativo === 0 || r.relativo === 1) { const d = new Date(hoje + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + r.relativo); data = d.toISOString().slice(0, 10); }
@@ -301,10 +300,18 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   }
   if (!data && r.dataExplicita && r.data) data = r.data;
   const podeEm = x => N.temPerm(meu, 'escala') || N.ehMeuNome(meu, x.lider);
-  let candidatos = data ? cultos.filter(x => x.data === data) : cultos.filter(x => N.ehMeuNome(meu, x.lider));
-  if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
-  // "repertório de domingo de manhã" sem data: o próximo culto desse tipo (para o gestor, que não é o líder)
-  if (!data && !candidatos.length && /manh|noite|quarta/i.test(tit)) { const prox = cultos.find(x => N.tipoDe(x) === r.tipo); if (prox) candidatos = [prox]; }
+  // Escolha do culto. O tipo escrito ("manhã", "noite", "quarta", "domingo") é obrigatório quando aparece:
+  // nunca cai num culto de outro tipo só porque a pessoa é líder dele.
+  const temTipo = /manh|noite|quarta/i.test(tit), domingo = !temTipo && /domingo/i.test(tit);
+  const casaTipo = x => temTipo ? N.tipoDe(x) === r.tipo : domingo ? /^Dom/.test(N.tipoDe(x)) : true;
+  const gestor = N.temPerm(meu, 'escala');
+  let candidatos;
+  if (data) candidatos = cultos.filter(x => x.data === data && casaTipo(x));
+  else if (temTipo || domingo) {
+    const doTipo = cultos.filter(casaTipo), meus = doTipo.filter(x => N.ehMeuNome(meu, x.lider));
+    const prox = doTipo.length ? doTipo.filter(x => x.data === doTipo[0].data) : [];   // o próximo dia que tem esse tipo
+    candidatos = !gestor && meus.length ? [meus[0]] : prox;
+  } else candidatos = gestor ? [] : cultos.filter(x => N.ehMeuNome(meu, x.lider));
   if (candidatos.length === 1 && !podeEm(candidatos[0])) { const x = candidatos[0];
     return enviar(ctx, chatId, 'O líder de adoração de ' + N.h(N.tituloDe(x)) + ' · ' + N.dataCurta(x.data) + ' é ' + N.h(x.lider || 'a definir') + '. Só o líder de adoração do culto ou o gestor do app publicam o repertório.'); }
   const c = candidatos.length === 1 && podeEm(candidatos[0]) ? candidatos[0] : null;

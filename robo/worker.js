@@ -1632,7 +1632,6 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   const { cultos } = await cultosFuturos(ctx);
   const { data: hoje } = local(ctx.agora);
   const tit = String(r.titulo || "").replace(/(^|[^\p{L}])(amanh[ãa]|hoje)(?![\p{L}])/giu, "$1");
-  const doTipo = (x) => /manh|noite|quarta/i.test(tit) ? tipoDe(x) === r.tipo : true;
   let data = "";
   if (r.relativo === 0 || r.relativo === 1) {
     const d = /* @__PURE__ */ new Date(hoje + "T12:00:00Z");
@@ -1647,12 +1646,16 @@ async function rascunhoRepertorio(texto, meu, chatId, ctx, pedido) {
   }
   if (!data && r.dataExplicita && r.data) data = r.data;
   const podeEm = (x) => temPerm(meu, "escala") || ehMeuNome(meu, x.lider);
-  let candidatos = data ? cultos.filter((x) => x.data === data) : cultos.filter((x) => ehMeuNome(meu, x.lider));
-  if (candidatos.filter(doTipo).length) candidatos = candidatos.filter(doTipo);
-  if (!data && !candidatos.length && /manh|noite|quarta/i.test(tit)) {
-    const prox = cultos.find((x) => tipoDe(x) === r.tipo);
-    if (prox) candidatos = [prox];
-  }
+  const temTipo = /manh|noite|quarta/i.test(tit), domingo = !temTipo && /domingo/i.test(tit);
+  const casaTipo = (x) => temTipo ? tipoDe(x) === r.tipo : domingo ? /^Dom/.test(tipoDe(x)) : true;
+  const gestor = temPerm(meu, "escala");
+  let candidatos;
+  if (data) candidatos = cultos.filter((x) => x.data === data && casaTipo(x));
+  else if (temTipo || domingo) {
+    const doTipo = cultos.filter(casaTipo), meus = doTipo.filter((x) => ehMeuNome(meu, x.lider));
+    const prox = doTipo.length ? doTipo.filter((x) => x.data === doTipo[0].data) : [];
+    candidatos = !gestor && meus.length ? [meus[0]] : prox;
+  } else candidatos = gestor ? [] : cultos.filter((x) => ehMeuNome(meu, x.lider));
   if (candidatos.length === 1 && !podeEm(candidatos[0])) {
     const x = candidatos[0];
     return enviar2(ctx, chatId, "O l\xEDder de adora\xE7\xE3o de " + h(tituloDe(x)) + " \xB7 " + dataCurta(x.data) + " \xE9 " + h(x.lider || "a definir") + ". S\xF3 o l\xEDder de adora\xE7\xE3o do culto ou o gestor do app publicam o repert\xF3rio.");

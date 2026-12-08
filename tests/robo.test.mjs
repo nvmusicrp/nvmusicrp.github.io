@@ -355,6 +355,10 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   assert.match(pv, /Canção A — <b>G<\/b> <i>\(com 🆚\)<\/i>/); assert.match(pv, /Canção C — <b>B<\/b>/);
   assert.match(pv, /PASSAGEM DE SOM: 08:15h/); assert.match(pv, /list=Y/); assert.ok(!/Até lá/.test(pv));
   await botao(555, 'rx|', msgs(out)[0].reply_markup);
+  // o gestor também é líder de outro culto: "domingo de manhã" não pode cair no culto dele
+  { const cAnt = ler('cultos/c2026-12-09-quarta'); put('cultos/c2026-12-09-quarta', { ...cAnt, lider: 'Dono Teste' });
+    out = await texto(555, '/soberep\n' + m2); assert.match(msgs(out)[0].text, /Domingo Manhã|Dom.*Manhã|manhã/i); assert.ok(!/Quarta/.test(msgs(out)[0].text.split('\n')[1]), 'não escolheu o culto do gestor');
+    await botao(555, 'rx|', msgs(out)[0].reply_markup); put('cultos/c2026-12-09-quarta', cAnt); }
   // colado no Telegram: sem numeração, sem linhas em branco, negrito vira texto puro
   const m3 = 'https://youtube.com/playlist?list=Z\nQueridos amigos. Segue o repertório de domingo de manhã.\nTema do culto.🙏🏽\nCanção A: G com 🆚\nCanção B: G\nCanção C: B\nOfertório: @Fulano será o DM.\nPASSAGEM DE SOM: 08:15h ⚠️\nAté lá!';
   out = await texto(555, '/soberep ' + m3); const pv3 = msgs(out)[0].text;
