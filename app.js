@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.15.4';
+const APP_VERSION = '2.15.5';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.15.5', data:'2026-12-08', itens:['Repertório: botão "Remover repertório" para desfazer um repertório publicado no culto errado']},
   {versao:'2.15.4', data:'2026-12-08', itens:['Repertório colado no Telegram sem numeração ("Música: G") agora é reconhecido']},
   {versao:'2.15.3', data:'2026-12-08', itens:['Leitura do repertório do WhatsApp ainda mais flexível: tom em negrito (*G*), playlist antes do texto, tema do culto e recados viram observações']},
   {versao:'2.15.2', data:'2026-12-08', itens:['Repertório pelo Telegram: /soberep e cole a mensagem do WhatsApp; o robô confirma a data e o culto antes de publicar','A leitura entende marcadores (*, •), tom entre colchetes [E], momentos como Oferta e recados como a passagem de som']},
@@ -423,7 +424,7 @@ function viewRep(){
     +'<div class="btns" style="margin-top:10px"><button type="button" class="btn" id="add">+ Adicionar música</button></div>'
     +'<label for="fpl">Playlist de referência</label><input id="fpl" data-f="playlist" value="'+esc(d.playlist)+'" placeholder="https://youtube.com/playlist?list=…">'
     +'<label for="fobs">Observações</label><textarea id="fobs" data-f="obs" style="min-height:80px" placeholder="Ex.: Escape começa só voz e violão">'+esc(d.obs)+'</textarea>'
-    +'<div class="btns"><button class="btn pri" type="submit">Publicar repertório</button></div></form>'
+    +'<div class="btns"><button class="btn pri" type="submit">Publicar repertório</button>'+(reps[d.id]&&(reps[d.id].musicas||[]).length?'<button type="button" class="btn warn" data-reprm="'+esc(d.id)+'">'+(delArm==='rr:'+d.id?'Toque de novo para remover':'Remover repertório')+'</button>':'')+'</div></form>'
     +'<datalist id="libl">'+[...new Map([...acervo.map(m=>[norm(m.nome),m.nome]), ...lib.map(x=>[norm(x.nome),x.nome])]).values()].map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'
     +'<datalist id="keyl">'+KEYLIST.map(k=>'<option value="'+esc(k)+'">').join('')+'</datalist>';
 }
@@ -1216,6 +1217,10 @@ app.addEventListener('click', async e=>{
     for(const [k0, v] of Object.entries(mesmos)) if(slug(v) === o.k) mesmos[k0] = e.nome;   // quem apontava para o outro passa a apontar para este
     if(await guarded(()=>salvarMesmos(mesmos))) toast('Pronto: '+o.nome+' e '+e.nome+' agora são a mesma pessoa'); return; }
   if(b.dataset.completar && pode('acessos')){ if(hist.estado !== 'ok' || (mode === 'firebase' && !cRecServidor)){ toast('Carregando o histórico, tente em instantes'); carregarHistorico(); return; } await completarPelaEscala(true); return; }
+  if(b.dataset.reprm){ const id = b.dataset.reprm, c = cultos.find(x=>x.id===id);
+    if(!podeRep(c)) return;
+    if(delArm !== 'rr:'+id){ delArm = 'rr:'+id; render(); return; }
+    delArm = null; if(await guarded(()=>db.collection('repertorios').doc(id).delete())){ toast('Repertório removido'); location.hash = '#ver-'+id; } return; }
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
   if(b.dataset.gsfsalvar && pode('acessos')){
     const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {})}, naipes = {...((nomesCfg && nomesCfg.naipes) || {})};

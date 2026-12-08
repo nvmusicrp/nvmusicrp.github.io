@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.15.5 + Robô 3.10.3 — 08/12/2026
+- Robô (/soberep): quando o texto diz o tipo ("domingo de manhã", "noite", "quarta"), o culto escolhido é
+  sempre desse tipo — antes, se não achasse, podia cair num culto em que o gestor é líder.
+- App: "Remover repertório" no editor (gestor ou líder do culto), com confirmação em dois toques.
+
 ## App 2.15.4 + Robô 3.10.2 — 08/12/2026
 - Ao colar no Telegram, a numeração "1)" e o negrito somem. O leitor agora aceita música sem número nem
   marcador ("Nome: G", "Nome - Am", "Nome [E]", "Nome: G com VS"), ignorando rótulos como "Tom:", "Culto:",
