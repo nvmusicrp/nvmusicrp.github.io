@@ -47,7 +47,7 @@ escala mensal, repertório de cada culto, histórico por líder, acervo de músi
 | `acervo/{m-slug-do-titulo}` | `{nome, artista, tom, categoria(classe), andamento, idade, tema, lideres:[], num, link, cifra, obs}` | escalador |
 | `config/geral` | `{igreja, horarios[], prazos[], apoio[], recs[]}` (tela Avisos) | escalador |
 | `config/acesso` | `{consultaAberta:bool}` | escalador |
-| `config/nomes` | `{mesmos:{slug-do-nome:'Nome principal'}, funcoes:{slug:['Guitarra',…]}, naipes:{slug:['Tenor','Barítono']} (lista; texto antigo ainda é lido), preenchidoEscala?, preenchidoVersao?, atualizado, por}` — nomes da escala que são a mesma pessoa e funções de cada um no ministério (sem precisar de cadastro); usado em Membros e Gestão | escalador |
+| `config/nomes` | `{mesmos:{slug-do-nome:'Nome principal'}, funcoes:{slug:['Guitarra',…]}, naipes:{slug:['Tenor','Barítono']} (lista; texto antigo ainda é lido), pessoas:{slug:'Nome'} (incluídos pela Gestão antes de estar na escala), preenchidoEscala?, preenchidoVersao?, atualizado, por}` — nomes da escala que são a mesma pessoa e funções de cada um no ministério (sem precisar de cadastro); usado em Membros e Gestão | escalador |
 | `membros/{email}` | `{nome, papel:'escalador'\|'integrante'\|'consulta', email, apelidos?:[], permissoes?:['escala'\|'musicas'\|'acessos'\|'avisos']}` — apelidos = outros nomes da pessoa na escala; permissoes = extras de um integrante (gestor tem todas; `pode(x)` no app, `perm(x)` nas regras, `N.temPerm` no robô) | escalador (ou "acessos", sem mexer em gestores nem permissões) |
 | `pedidos/{email}` | pedido de acesso criado no primeiro login | a própria pessoa |
 | `meta/app` | `{schema, versaoApp}` | escalador |
@@ -80,7 +80,7 @@ Tons em cifra americana (C, C#, Db… Am). Nomes de pessoas em caixa mista ("Mar
    links só se começarem com `https://` (`safeUrl`). Não use `innerHTML` com dados crus.
 5. **Não quebre o que existe**: rotas (#agenda, #mes, #musicas, #lideres, #historico,
    #avisos, #conta, #membros, #importar-escala|musicas|legado|backup, #sistema, #ver-ID,
-   #rep-ID, #escala-ID, #lider-SLUG, #musica-ID, #equipe, #pessoa-SLUG, #gestao, #gestao-SLUG). A aba "Membros" é `#equipe` (todos); a aba "Gestão" é `#gestao` (só escalador; `#membros` abre a mesma tela) podem estar salvas como atalho.
+   #rep-ID, #escala-ID, #lider-SLUG, #musica-ID, #equipe, #pessoa-SLUG, #gestao, #gestao-SLUG, #gestao-novo). A aba "Membros" é `#equipe` (todos); a aba "Gestão" é `#gestao` (só escalador; `#membros` abre a mesma tela) podem estar salvas como atalho.
 6. **Importadores**: mantenha as funções puras em `importadores.js`. Ao mudar, rode os testes
    abaixo com os arquivos de exemplo.
 7. **Texto da interface** em português do Brasil, frases curtas, sem jargão.

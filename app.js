@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.15.6';
+const APP_VERSION = '2.16.0';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.16.0', data:'2026-12-08', itens:['Gestão: "+ Novo membro" para incluir vocalista, instrumentista ou líder de adoração que ainda não está na escala','E-mail e perfil no app são opcionais']},
   {versao:'2.15.6', data:'2026-12-08', itens:['Funções no culto: botão OK em cada pessoa para salvar só ela','"Salvar alterações" fica parado acima de "Incluir outra pessoa"']},
   {versao:'2.15.5', data:'2026-12-08', itens:['Repertório: botão "Remover repertório" para desfazer um repertório publicado no culto errado']},
   {versao:'2.15.4', data:'2026-12-08', itens:['Repertório colado no Telegram sem numeração ("Música: G") agora é reconhecido']},
@@ -537,6 +538,7 @@ function equipe(){
     for(const p of POS) marca((c.escala||{})[p], c, /^Vocal/.test(p) ? 'Vocal' : p);
   }
   for(const m of cad) if(m.nome){ const e = pessoa(m.nome); if(e) e.cad = m; }
+  for(const n of Object.values((nomesCfg && nomesCfg.pessoas) || {})) if(n) pessoa(n);   // incluídos na Gestão (ainda sem escala nem cadastro)
   const decl = (nomesCfg && nomesCfg.funcoes) || {};
   const hoje = today();
   return [...mapa.values()].map(e => { const cs = [...e.cultos.values()].sort((a,b)=>(a.c.data||'').localeCompare(b.c.data||''));
@@ -817,7 +819,7 @@ function viewGestao(){
     : gsFunc==='Instrumentista' ? 'Marque quem toca; ao marcar, aparecem os instrumentos (pode escolher mais de um).' : 'Marque quem é líder de adoração.';
   // quem já está marcado aparece primeiro; os demais abaixo, para incluir alguém novo
   const listaF = [...lista].sort((a,b)=>(temG(b)-temG(a)) || a.nome.localeCompare(b.nome,'pt-BR'));
-  const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
+  const vistaF = '<div class="btns" style="margin:16px 0 0"><a class="btn pri" href="#gestao-novo">+ Novo membro</a></div><h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px"></div>'
     +'<p class="mini" style="margin:0 0 8px">'+comF+' '+(comF===1?'pessoa marcada':'pessoas marcadas')+' em '+esc(gsFunc)+'. '+dica+' Toque em OK para salvar só aquela pessoa, ou em Salvar alterações para todas.</p>'
@@ -877,7 +879,20 @@ function viewGestaoPessoa(k){
     +(m&&!sou?'<button class="btn warn" data-rmembro="'+esc(m.id)+'">'+(delArm==='m:'+m.id?'Toque de novo para tirar o acesso':'Tirar acesso ao app')+'</button>':'')+'</div>'
     +'<h2>Mesma pessoa com outro nome</h2>'+blocoJuntar(e);
 }
-async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, naipes:atual.naipes||{}, ...(atual.preenchidoEscala?{preenchidoEscala:atual.preenchidoEscala, preenchidoVersao:atual.preenchidoVersao||1}:{}), ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
+// Novo membro: nome como vai aparecer na escala + funções no culto; e-mail e perfil são opcionais
+function viewNovoMembro(){
+  const chk = (name, val, txt, tipo) => '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="'+(tipo||'checkbox')+'" name="'+name+'" value="'+esc(val)+'" style="width:auto;min-height:0">'+esc(txt)+'</label>';
+  return '<a class="back" href="#gestao">← Gestão</a><h1>Novo membro</h1><p class="sub">Para quem ainda não aparece na escala. Depois é só colocar o nome dele na escala.</p>'
+    +'<div class="card"><label for="nm-nome" style="margin-top:0">Nome (como vai aparecer na escala)</label><input id="nm-nome" placeholder="Ex.: Maria Souza" autocomplete="off">'
+    +'<label>Funções no culto</label><div class="chips" style="margin:0">'+chk('g-func','Líder de adoração','Líder de adoração')+chk('g-func','Vocal','Vocal')+chk('g-func','Instrumentista','Instrumentista')+'</div>'
+    +'<div id="g-naipe" hidden><label style="margin-top:14px">Naipe vocal <span class="mini">(pode marcar mais de um)</span></label><div class="chips" style="margin:0">'+NAIPES.map(n=>chk('g-naipe',n,n)).join('')+'</div></div>'
+    +'<div id="g-instr" hidden><label style="margin-top:14px">Instrumento <span class="mini">(pode marcar mais de um)</span></label><div class="chips" style="margin:0">'+INSTR.map(i=>chk('g-instr',i,i)).join('')+'</div></div></div>'
+    +'<h2>Acesso ao app <span class="mini">(opcional)</span></h2><div class="card"><p class="muted" style="margin-top:0">Se já souber o e-mail Google da pessoa, ela entra direto, sem pedir acesso.</p>'
+    +'<label for="nm-email" style="margin-top:0">E-mail (Google)</label><input id="nm-email" type="email" placeholder="nome@gmail.com" autocomplete="off">'
+    +'<div class="chips" style="margin-top:10px">'+['integrante','consulta'].concat(isAdmin?['escalador']:[]).map((p,i)=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="radio" name="nm-papel" value="'+p+'"'+(i===0?' checked':'')+' style="width:auto;min-height:0">'+esc(PAPEIS[p])+'</label>').join('')+'</div></div>'
+    +'<div class="btns"><button class="btn pri" data-nmsalvar="1">Salvar novo membro</button><a class="btn" href="#gestao">Cancelar</a></div>';
+}
+async function salvarNomesCfg(mud){ const atual = nomesCfg || {}; await db.doc('config/nomes').set({mesmos:atual.mesmos||{}, funcoes:atual.funcoes||{}, naipes:atual.naipes||{}, pessoas:atual.pessoas||{}, ...(atual.preenchidoEscala?{preenchidoEscala:atual.preenchidoEscala, preenchidoVersao:atual.preenchidoVersao||1}:{}), ...mud, atualizado:Date.now(), por:(authUser&&authUser.email)||''}); }
 /* ---------- Importação (escala, repertórios, músicas, backup) ---------- */
 const LIBS = {xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', pdf:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', pdfWorker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js', zip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'};
 const carregados = {};
@@ -1154,6 +1169,7 @@ function renderTela(){
     : r.startsWith('importar-') || r === 'sistema' ? isAdmin : true;
   if(!permRota){ app.innerHTML = '<div class="card empty"><h1>Sem permissão</h1><p class="muted">Seu perfil não tem acesso a esta área. Fale com o gestor do app.</p><div class="btns" style="justify-content:center"><a class="btn" href="#agenda">Voltar à agenda</a></div></div>'; return; }
   if(r === 'membros' || r === 'gestao'){ app.innerHTML = viewGestao(); return; }
+  if(r === 'gestao-novo'){ app.innerHTML = viewNovoMembro(); return; }
   if(r.startsWith('gestao-')){ app.innerHTML = viewGestaoPessoa(r.slice(7)); return; }
   if(r.startsWith('importar-')){ app.innerHTML = viewImportar(imp.aba); return; }
   if(r.startsWith('musica-')){
@@ -1224,6 +1240,27 @@ app.addEventListener('click', async e=>{
     if(!podeRep(c)) return;
     if(delArm !== 'rr:'+id){ delArm = 'rr:'+id; render(); return; }
     delArm = null; if(await guarded(()=>db.collection('repertorios').doc(id).delete())){ toast('Repertório removido'); location.hash = '#ver-'+id; } return; }
+  if(b.dataset.nmsalvar && pode('acessos')){
+    const nome = ($('#nm-nome').value||'').replace(/\s+/g,' ').trim().toLowerCase().split(' ').map((w,i)=>i&&/^(d[aeo]s?|e)$/.test(w)?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' '), k = slug(nome);
+    if(!k){ toast('Escreva o nome'); return; }
+    if(equipe().some(x=>x.k===k || x.nomes.some(n=>slug(n)===k))){ toast(nome+' já está na lista. Abrindo…'); location.hash = '#gestao-'+k; return; }
+    const marc = [...app.querySelectorAll('input[name=g-func]:checked')].map(x=>x.value);
+    if(!marc.length){ toast('Marque pelo menos uma função'); return; }
+    const instr = marc.includes('Instrumentista') ? [...app.querySelectorAll('input[name=g-instr]:checked')].map(x=>x.value) : [];
+    if(marc.includes('Instrumentista') && !instr.length){ toast('Escolha pelo menos um instrumento'); return; }
+    const naipeL = marc.includes('Vocal') ? [...app.querySelectorAll('input[name=g-naipe]:checked')].map(x=>x.value) : [];
+    const email = ($('#nm-email').value||'').trim().toLowerCase(), papelN = (app.querySelector('input[name=nm-papel]:checked')||{}).value || 'integrante';
+    if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast('E-mail inválido'); return; }
+    if(email && membros.some(x=>x.id===email)){ toast('Esse e-mail já tem cadastro'); return; }
+    if(papelN === 'escalador' && !isAdmin) return;
+    const funcoes = {...((nomesCfg && nomesCfg.funcoes) || {}), [k]: FUNC_EQ.filter(f=>marc.includes(f)||instr.includes(f))};
+    const naipes = {...((nomesCfg && nomesCfg.naipes) || {})}; if(naipeL.length) naipes[k] = naipeL;
+    const pessoasN = {...((nomesCfg && nomesCfg.pessoas) || {}), [k]: nome};
+    b.disabled = true;
+    const ok = await guarded(async()=>{ await salvarNomesCfg({funcoes, naipes, pessoas:pessoasN});
+      if(email) await gravarLote([{path:'membros/'+email, data:{nome, papel:papelN, email, apelidos:[], permissoes:[], em:Date.now()}}, {path:'pedidos/'+email, apagar:true}]); });
+    b.disabled = false;
+    if(ok){ toast('Salvo!'); location.hash = '#gestao'; } return; }
   if(b.dataset.gsv){ gsV = b.dataset.gsv; render(); return; }
   if((b.dataset.gsfsalvar || b.dataset.gsok) && pode('acessos')){
     const so = b.dataset.gsok || '';   // OK de uma pessoa só

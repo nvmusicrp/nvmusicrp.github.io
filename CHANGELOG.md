@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.16.0 — 08/12/2026
+- Gestão > **+ Novo membro** (#gestao-novo): nome, funções no culto (Líder de adoração, Vocal com naipes,
+  Instrumentista com instrumentos) e, opcional, e-mail + perfil (cria `membros/{email}` já liberado).
+  O nome fica em `config/nomes.pessoas[slug]`, para aparecer em Membros e na Gestão antes de entrar na escala.
+
 ## App 2.15.6 — 08/12/2026
 - Gestão > Funções no culto: botão **OK** em cada pessoa salva só ela (aviso "Salvo!"); o botão geral
   virou **"Salvar alterações"**, parado acima de "Incluir outra pessoa" (antes flutuava). Marcações não
