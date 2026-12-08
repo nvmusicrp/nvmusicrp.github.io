@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.17.4 — 08/12/2026
+- Todos os `.btn` seguem o formato do seletor da Gestão: 36px de altura, cantos de 10px, texto 14px
+  (antes 44px e formato de pílula). Chips de filtro e o seletor não mudaram.
+
 ## App 2.17.3 — 08/12/2026
 - Gestão: sem emojis; "Funções no culto / Acesso ao app" virou um seletor de duas partes (`.seg`) com a opção
   não escolhida bem visível no tema escuro; "+ Novo membro" como botão normal à direita.

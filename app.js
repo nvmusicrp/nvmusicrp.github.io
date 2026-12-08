@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.17.3';
+const APP_VERSION = '2.17.4';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.17.4', data:'2026-12-08', itens:['Botões do app com o mesmo formato, mais finos e com cantos menos arredondados']},
   {versao:'2.17.3', data:'2026-12-08', itens:['Gestão: seletor "Funções no culto / Acesso ao app" mais claro, sem emojis']},
   {versao:'2.17.2', data:'2026-12-08', itens:['Gestão: "Permissões no app" agora se chama "Acesso ao app", com ícones para diferenciar de "Funções no culto"']},
   {versao:'2.17.1', data:'2026-12-08', itens:['Gestão mais limpa: a lista de pessoas só aparece ao buscar um nome ou marcar "Mostrar todos"','Funções no culto: foto de cada pessoa, e toque nela para trocar','A foto aparece mesmo quando a pessoa está com outro nome (apelido)']},
@@ -821,7 +822,7 @@ function viewGestao(){
     const info = '';   // sem contagem de escalas aqui: só as opções
     const subs = gsFunc==='Vocal' ? NAIPES.map(n=>chipS(e.k, n, subOn(n), n)).join('')
       : gsFunc==='Instrumentista' ? INSTR.map(i=>chipS(e.k, i, subOn(i), i)).join('') : '';
-    const ok = '<button type="button" class="btn pri" data-gsok="'+esc(e.k)+'" style="min-height:30px;padding:3px 14px;font-size:13px">OK</button>';
+    const ok = '<button type="button" class="btn pri" data-gsok="'+esc(e.k)+'">OK</button>';
     return '<div class="row" style="grid-template-columns:24px 44px minmax(0,1fr) auto;align-items:center;row-gap:8px"><input type="checkbox" id="'+esc(id)+'" name="gs-pess" value="'+esc(e.k)+'"'+(on?' checked':'')+' style="width:22px;min-height:22px;margin:0">'
       +'<button type="button" class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'" aria-label="Trocar a foto de '+esc(e.nome)+'">'+av(e.nome)+'<span class="cam">📷</span></button>'
       +'<div><label for="'+esc(id)+'" style="margin:0;cursor:pointer;font-weight:inherit"><div class="t">'+esc(e.nome)+'</div>'+(info?'<div class="d">'+info+'</div>':'')+'</label>'
@@ -842,7 +843,7 @@ function viewGestao(){
     +(listaF.filter(temG).length?'<div class="card list">'+listaF.filter(temG).map(linhaF).join('')+'</div>':'<div class="card empty"><p class="muted">'+(gsQ?'Ninguém encontrado.':'Ninguém marcado ainda.')+'</p></div>')
     +'<div class="btns" style="justify-content:center"><button class="btn pri" data-gsfsalvar="1">Salvar alterações</button></div>'
     +(listaF.filter(e=>!temG(e)).length?'<details class="card" style="margin-top:12px"'+(gsQ?' open':'')+'><summary style="cursor:pointer;font-weight:600">Incluir outra pessoa em '+esc(gsFunc)+' ('+listaF.filter(e=>!temG(e)).length+')</summary><div class="list" style="margin-top:8px">'+listaF.filter(e=>!temG(e)).map(linhaF).join('')+'</div></details>':'')
-    )+'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>';
+    )+'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="margin-left:4px">Completar pela escala</button></p>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
     +'<h2>Acesso ao app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">Quem entra no app, com qual perfil e se recebe os avisos no Telegram. Não muda a função no culto.</p>'
     +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:0">'+btnTodos+'</div>'
@@ -853,7 +854,7 @@ function viewGestao(){
     +(pode('escala')||pode('musicas')||isAdmin?'<div class="card list">'
       +(pode('escala')||pode('musicas')?'<a class="row" href="#importar-'+(pode('escala')?'escala':'musicas')+'">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">'+(isAdmin?'Escala, músicas, carga inicial e backup':[pode('escala')?'Escala':'',pode('musicas')?'Músicas':''].filter(Boolean).join(' e '))+'</div></div><span class="pill">›</span></a>':'')
       +(isAdmin?'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a>':'')+'</div>':'')
-    +(!pode('acessos')?'':'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0 4px"><div class="seg" role="tablist"><button role="tab" aria-selected="'+(gsV==='funcoes')+'" class="'+(gsV==='funcoes'?'on':'')+'" data-gsv="funcoes">Funções no culto</button><button role="tab" aria-selected="'+(gsV==='acessos')+'" class="'+(gsV==='acessos'?'on':'')+'" data-gsv="acessos">Acesso ao app'+(pedidos.length?' · '+pedidos.length:'')+'</button></div><a class="btn pri" href="#gestao-novo" style="margin-left:auto;min-height:40px;padding:8px 16px">+ Novo membro</a></div>'
+    +(!pode('acessos')?'':'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0 4px"><div class="seg" role="tablist"><button role="tab" aria-selected="'+(gsV==='funcoes')+'" class="'+(gsV==='funcoes'?'on':'')+'" data-gsv="funcoes">Funções no culto</button><button role="tab" aria-selected="'+(gsV==='acessos')+'" class="'+(gsV==='acessos'?'on':'')+'" data-gsv="acessos">Acesso ao app'+(pedidos.length?' · '+pedidos.length:'')+'</button></div><a class="btn pri" href="#gestao-novo" style="margin-left:auto">+ Novo membro</a></div>'
     +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><span></span><div style="grid-column:2/4;display:flex;gap:8px"><input data-nomecad="'+esc(m.id)+'" list="pesl2" placeholder="Nome como aparece na escala" style="flex:1;min-width:0"><button class="btn pri" data-salvanome="'+esc(m.id)+'">OK</button></div></div>').join('')+'</div><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>':'')
 

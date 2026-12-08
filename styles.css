@@ -227,3 +227,8 @@ body.semabas header{padding-bottom:0}
 .seg button{min-height:36px;padding:6px 14px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;font-weight:600;opacity:.8}
 .seg button:hover{opacity:1}
 .seg button.on{background:var(--acc);color:#fff;opacity:1;box-shadow:0 2px 8px rgba(84,86,170,.25)}
+
+/* Botões: mesmo formato do seletor (mais finos, cantos de 10px) */
+.btn{min-height:36px;padding:6px 14px;border-radius:10px;font-size:14px;line-height:1.2}
+.btn.pri{box-shadow:0 2px 8px rgba(84,86,170,.25)}
+.updbar .btn{min-height:36px;padding:6px 14px}
