@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## App 2.17.2 — 08/12/2026
+- Gestão: "Permissões no app" → **🔑 Acesso ao app** (botão, título e bloco na página da pessoa);
+  "🎵 Funções no culto" com ícone. Mantidas separadas: funções = o que faz no culto (edição em lote);
+  acesso = perfil, permissões extras e Telegram.
+
 ## App 2.17.1 — 08/12/2026
 - Gestão (Funções no culto e Permissões no app): a lista começa recolhida. Aparece ao buscar um nome
   (só quem bate com a busca) ou ao marcar "Mostrar todos" (`gsTodos`). Pedidos de acesso continuam sempre à vista.

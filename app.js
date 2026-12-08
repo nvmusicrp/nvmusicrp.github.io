@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.17.1';
+const APP_VERSION = '2.17.2';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.17.2', data:'2026-12-08', itens:['Gestão: "Permissões no app" agora se chama "Acesso ao app", com ícones para diferenciar de "Funções no culto"']},
   {versao:'2.17.1', data:'2026-12-08', itens:['Gestão mais limpa: a lista de pessoas só aparece ao buscar um nome ou marcar "Mostrar todos"','Funções no culto: foto de cada pessoa, e toque nela para trocar','A foto aparece mesmo quando a pessoa está com outro nome (apelido)']},
   {versao:'2.17.0', data:'2026-12-08', itens:['A aba Líderes entrou na aba Membros: filtro "Líderes" e, na página do líder, os repertórios e tons dele','Cadastro de pessoa só por "+ Novo membro" na Gestão']},
   {versao:'2.16.1', data:'2026-12-08', itens:['Gestão: "+ Novo membro" do tamanho dos outros botões, botões OK alinhados e lista sem contagem de escalas']},
@@ -832,7 +833,7 @@ function viewGestao(){
   const mostrar = gsTodos || !!gsQ.trim();
   const btnTodos = '<label class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap"><input type="checkbox" id="gs-todos"'+(gsTodos?' checked':'')+' style="width:auto;min-height:0">Mostrar todos</label>';
   const dicaVazia = n => '<div class="card empty"><p class="muted" style="margin:0">'+n+'. Busque uma pessoa pelo nome ou marque <b>Mostrar todos</b>.</p></div>';
-  const vistaF = '<h2>Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
+  const vistaF = '<h2>🎵 Funções no culto</h2><p class="sub" style="margin-top:-6px">Quem faz o quê nos cultos. Não muda o que a pessoa pode fazer no app.</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="gs-func" aria-label="Função" style="flex:1;min-width:160px">'+GRUPOS.map(f=>'<option'+(f===gsFunc?' selected':'')+'>'+f+'</option>').join('')+'</select>'
     +'<input id="gsq" type="search" placeholder="Buscar pessoa" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:160px">'+btnTodos+'</div>'
     +(!mostrar ? dicaVazia(comF+' '+(comF===1?'pessoa':'pessoas')+' em '+esc(gsFunc)) :
@@ -842,7 +843,7 @@ function viewGestao(){
     +(listaF.filter(e=>!temG(e)).length?'<details class="card" style="margin-top:12px"'+(gsQ?' open':'')+'><summary style="cursor:pointer;font-weight:600">Incluir outra pessoa em '+esc(gsFunc)+' ('+listaF.filter(e=>!temG(e)).length+')</summary><div class="list" style="margin-top:8px">'+listaF.filter(e=>!temG(e)).map(linhaF).join('')+'</div></details>':'')
     )+'<p class="mini" style="margin:12px 0 0">Todos que já estiveram na escala são músicos: quem cantou é Vocal e quem tocou é Instrumentista. <button class="btn" data-completar="1" style="min-height:32px;padding:4px 12px;margin-left:4px">Completar pela escala</button></p>';
   const vistaA = (pedidos.length?'<h2>Pedidos de acesso ('+pedidos.length+')</h2><div class="card list">'+pedidos.map(p=>'<div style="padding:12px 16px"><div style="display:flex;gap:12px;align-items:center">'+av(p.nome||p.id)+'<div><div style="font-weight:600">'+esc(p.nome||'')+'</div><div class="mini">'+esc(p.id)+'</div></div></div><div class="btns" style="margin-top:10px"><button class="btn pri" data-aprovar="'+esc(p.id)+'" data-papelnovo="integrante">Integrante</button><button class="btn" data-aprovar="'+esc(p.id)+'" data-papelnovo="consulta">Consulta</button><button class="ico" data-recusar="'+esc(p.id)+'" aria-label="Recusar">✕</button></div></div>').join('')+'</div>':'')
-    +'<h2>Permissões no app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">O que cada pessoa pode ver e fazer no app. Não muda a função no culto.</p>'
+    +'<h2>🔑 Acesso ao app ('+todos.filter(e=>e.cad).length+' com acesso'+(tgCfg&&tgCfg.bot?' · '+membros.filter(m=>tgLig.includes(m.id)).length+' no Telegram':'')+')</h2><p class="sub" style="margin-top:-6px">Quem entra no app, com qual perfil e se recebe os avisos no Telegram. Não muda a função no culto.</p>'
     +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input id="gsq" type="search" placeholder="Buscar por nome ou e-mail" value="'+esc(gsQ)+'" aria-label="Buscar pessoa" style="flex:1;min-width:0">'+btnTodos+'</div>'
     +(tgCfg&&tgCfg.bot?'<p class="mini" style="margin:0 0 10px">'+membros.filter(x=>tgLig.includes(x.id)).length+' de '+membros.length+' com acesso já conectaram o Telegram. Quem aparece com "sem Telegram" não recebe os avisos.</p>':'')
     +(!mostrar ? dicaVazia(todos.length+' pessoas') : lista.length?'<div class="card list">'+lista.map(row).join('')+'</div>':'<div class="card empty"><p class="muted">Ninguém encontrado.</p></div>')
@@ -851,7 +852,7 @@ function viewGestao(){
     +(pode('escala')||pode('musicas')||isAdmin?'<div class="card list">'
       +(pode('escala')||pode('musicas')?'<a class="row" href="#importar-'+(pode('escala')?'escala':'musicas')+'">'+icoBox('up')+'<div><div class="t">Importar dados</div><div class="d">'+(isAdmin?'Escala, músicas, carga inicial e backup':[pode('escala')?'Escala':'',pode('musicas')?'Músicas':''].filter(Boolean).join(' e '))+'</div></div><span class="pill">›</span></a>':'')
       +(isAdmin?'<a class="row" href="#sistema">'+icoBox('gear')+'<div><div class="t">Versão e manutenção</div><div class="d">Versão '+APP_VERSION+(meta&&meta.schema<SCHEMA_VERSION?' · atualização de dados pendente':'')+'</div></div><span class="pill'+(meta&&meta.schema<SCHEMA_VERSION?' pend':'')+'">›</span></a>':'')+'</div>':'')
-    +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">Permissões no app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button><a class="chip" href="#gestao-novo" style="text-decoration:none;display:inline-flex;align-items:center;margin-left:auto;background:var(--acc);color:#fff;border-color:transparent">+ Novo membro</a></div>'
+    +(!pode('acessos')?'':'<div class="chips" style="margin:20px 0 4px"><button class="chip'+(gsV==='funcoes'?' on':'')+'" data-gsv="funcoes">🎵 Funções no culto</button><button class="chip'+(gsV==='acessos'?' on':'')+'" data-gsv="acessos">🔑 Acesso ao app'+(pedidos.length?' · '+pedidos.length+' pedido'+(pedidos.length>1?'s':''):'')+'</button><a class="chip" href="#gestao-novo" style="text-decoration:none;display:inline-flex;align-items:center;margin-left:auto;background:var(--acc);color:#fff;border-color:transparent">+ Novo membro</a></div>'
     +(gsV==='funcoes' ? vistaF : vistaA.replace('@@RESTO@@', ''
     +(semNome.length?'<h2>Cadastros sem nome ('+semNome.length+')</h2><p class="sub" style="margin-top:-6px">Coloque o nome como aparece na escala.</p><div class="card list">'+semNome.map(m=>'<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto">'+av(m.id)+'<div><div class="t">'+esc(m.id)+'</div><div class="d">'+esc(PAPEIS[m.papel]||m.papel||'')+'</div></div><span></span><div style="grid-column:2/4;display:flex;gap:8px"><input data-nomecad="'+esc(m.id)+'" list="pesl2" placeholder="Nome como aparece na escala" style="flex:1;min-width:0"><button class="btn pri" data-salvanome="'+esc(m.id)+'">OK</button></div></div>').join('')+'</div><datalist id="pesl2">'+pessoas().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>':'')
 
@@ -866,7 +867,7 @@ function viewGestaoPessoa(k){
   const papelAtual = m ? m.papel : 'integrante';
   return '<a class="back" href="#gestao">← Gestão</a>'
     +'<div style="display:flex;gap:14px;align-items:center;margin-bottom:6px"><button class="fotobtn" data-foto="'+esc(e.nome)+'" title="Foto de '+esc(e.nome)+'">'+av(e.nome,'lg')+'<span class="cam">📷</span></button><div><h1 style="margin:0">'+esc(e.nome)+'</h1><a class="mini" href="#pessoa-'+esc(e.k)+'">Ver escalas →</a></div></div>'
-    +'<h2>Funções no culto</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
+    +'<h2>🎵 Funções no culto</h2><div class="card"><p class="muted" style="margin-top:0">Marque o que a pessoa faz no louvor. Só o gestor define. Aparece na aba Membros.</p>'
     +'<div class="chips" style="margin:0">'+chk('g-func','Líder de adoração', marcadas.includes('Líder de adoração'), 'Líder de adoração'+(e.func['Líder de adoração']?' · '+e.func['Líder de adoração']+'×':''))
       +chk('g-func','Vocal', marcadas.includes('Vocal'), 'Vocal'+(e.func['Vocal']?' · '+e.func['Vocal']+'×':''))
       +chk('g-func','Instrumentista', marcadas.some(f=>INSTR.includes(f)), 'Instrumentista')+'</div>'
@@ -875,7 +876,7 @@ function viewGestaoPessoa(k){
     +'<div id="g-instr"'+(marcadas.some(f=>INSTR.includes(f))?'':' hidden')+'><label style="margin-top:14px">Instrumento <span class="mini">(pode marcar mais de um)</span></label><div class="chips" style="margin:0">'
       +INSTR.map(i=>chk('g-instr', i, marcadas.includes(i), i+(e.func[i]?' · '+e.func[i]+'×':''))).join('')+'</div></div>'
     +'<p class="sem">O número ao lado mostra quantas vezes a pessoa já esteve na escala nessa função.</p></div>'
-    +'<h2>Permissões no app</h2><div class="card">'
+    +'<h2>🔑 Acesso ao app</h2><div class="card">'
     +(m?'<p style="margin-top:0"><b>'+esc(m.id)+'</b></p>'+(tgCfg&&tgCfg.bot?(tgLig.includes(m.id)?'<p class="mini" style="margin:-6px 0 8px;color:var(--ok,#2e9e6b)">✓ Telegram conectado: recebe os avisos</p>':'<p class="mini" style="margin:-6px 0 8px">✗ Telegram não conectado: não recebe os avisos. Peça para a pessoa entrar no app, abrir Minha conta e tocar em "Conectar Telegram".</p>'):'')
        :'<p class="muted" style="margin-top:0">Ainda não tem acesso ao app. Para liberar, informe o e-mail Google dela.</p><label for="g-email" style="margin-top:0">E-mail (Google)</label><input id="g-email" type="email" placeholder="nome@gmail.com">')
     +'<div style="display:grid;gap:8px;margin-top:12px">'+Object.keys(PAPEIS).map(p=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:500"><input type="radio" name="g-papel" value="'+p+'"'+(papelAtual===p?' checked':'')+((sou&&p!=='escalador')||(!isAdmin&&(p==='escalador'||papelAtual==='escalador'))?' disabled':'')+' style="width:20px;min-height:20px;margin-top:2px"><span><b>'+PAPEIS[p]+'</b><br><span class="mini">'+esc(DESC_PAPEL[p])+'</span></span></label>').join('')+'</div>'
