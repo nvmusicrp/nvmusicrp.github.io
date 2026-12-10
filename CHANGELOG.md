@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## App 2.17.5 + Robô 3.10.4 — 10/12/2026
+- Leitor de repertório: linha sem número com o artista entre parênteses ("Nome (Artista) – C",
+  "A (X) + B (Y) – E") e data dentro da linha do título ("Repertório – Culto Noite – 13-dez-26", "13/12").
+
 ## App 2.17.4 — 08/12/2026
 - Todos os `.btn` seguem o formato do seletor da Gestão: 36px de altura, cantos de 10px, texto 14px
   (antes 44px e formato de pílula). Chips de filtro e o seletor não mudaram.

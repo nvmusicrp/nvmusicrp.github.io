@@ -10,9 +10,10 @@
    - Importação: importadores.js (funções puras) + telas #importar.
    Ao mudar algo: suba APP_VERSION, registre em NOVIDADES e em version.json.
    ===================================================================== */
-const APP_VERSION = '2.17.4';
+const APP_VERSION = '2.17.5';
 const SCHEMA_VERSION = 1;          // estrutura dos dados; ao mudar, crie uma migração em MIGRACOES
 const NOVIDADES = [
+  {versao:'2.17.5', data:'2026-12-10', itens:['Repertório: entende o nome do artista entre parênteses e a data na linha do título (ex.: "Culto Noite – 13-dez-26")']},
   {versao:'2.17.4', data:'2026-12-08', itens:['Botões do app com o mesmo formato, mais finos e com cantos menos arredondados']},
   {versao:'2.17.3', data:'2026-12-08', itens:['Gestão: seletor "Funções no culto / Acesso ao app" mais claro, sem emojis']},
   {versao:'2.17.2', data:'2026-12-08', itens:['Gestão: "Permissões no app" agora se chama "Acesso ao app", com ícones para diferenciar de "Funções no culto"']},

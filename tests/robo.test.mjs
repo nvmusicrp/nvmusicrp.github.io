@@ -363,6 +363,10 @@ out = await cron(H + 85 * 60000); assert.ok(!msgs(out).some(m => /Avisos atualiz
   const m3 = 'https://youtube.com/playlist?list=Z\nQueridos amigos. Segue o repertório de domingo de manhã.\nTema do culto.🙏🏽\nCanção A: G com 🆚\nCanção B: G\nCanção C: B\nOfertório: @Fulano será o DM.\nPASSAGEM DE SOM: 08:15h ⚠️\nAté lá!';
   out = await texto(555, '/soberep ' + m3); const pv3 = msgs(out)[0].text;
   assert.match(pv3, /Prévia do repertório/); assert.match(pv3, /3\. Canção C — <b>B<\/b>/); assert.match(pv3, /Ofertório: @Fulano será o DM/);
+  await botao(555, 'rx|', msgs(out)[0].reply_markup);
+  // data na linha do título e artista entre parênteses
+  out = await texto(555, '/soberep\nRepertório – Culto Noite – 06-dez-26\n⌚ Passagem de Som\n❗ 16:45h\nCanção Um (Banda X) – C\nCanção Dois (Banda Y) – E\nhttps://youtube.com/playlist?list=Q');
+  const pv4 = msgs(out)[0].text; assert.match(pv4, /dom 06\/12/); assert.match(pv4, /Noite/); assert.match(pv4, /Canção Um \(Banda X\) — <b>C<\/b>/);
   await botao(555, 'rx|', msgs(out)[0].reply_markup); }
 
 // 16) apelidos: o mesmo membro aparece com outro nome na escala

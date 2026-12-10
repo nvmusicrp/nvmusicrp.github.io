@@ -269,9 +269,10 @@ function lerMusicasDeLinha(l){
   let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
   // Sem número nem marcador (o Telegram tira a numeração ao colar): "Nome: G", "Nome - Am", "Nome [E]", "Nome: G com VS"
   if(!m && !RE_MUSICA.test(l) && !/https?:|repert[oó]rio/i.test(l) && !/^(tom|tonalidade|culto|data|dia|hora|hor[áa]rio|l[íi]der|ministro|ministra|banda|vocal|teclado|guitarra|viol[ãa]o|baixo|bateria)\s*[-–—:]/i.test(l)){
-    const s1 = l.match(new RegExp('^([^\\[\\]():]{2,60}?)\\s*(?:[-–—:]\\s*|[\\[(]\\s*)('+TOM+')\\s*[\\])]?\\s*$'));
+    // o nome pode ter o artista entre parênteses: "Nada é Impossível (Planet Shakers) – C"
+    const s1 = l.match(new RegExp('^([^\\[\\]:]{2,90}?)\\s*[-–—:]\\s*('+TOM+')\\s*$')) || l.match(new RegExp('^([^\\[\\]():]{2,60}?)\\s*[\\[(]\\s*('+TOM+')\\s*[\\])]\\s*$'));
     if(s1) return {nome:s1[1].replace(/\*/g,'').trim(), tom:s1[2].replace('♯','#').replace('♭','b'), link:''};
-    const s2 = l.match(new RegExp('^([^\\[\\]():]{2,60}?)\\s*[-–—:]\\s*('+TOM+')\\s+([^\\d]{1,12})$'));
+    const s2 = l.match(new RegExp('^([^\\[\\]:]{2,90}?)\\s*[-–—:]\\s*('+TOM+')\\s+([^\\d]{1,12})$'));
     if(s2) return {nome:s2[1].replace(/\*/g,'').trim(), tom:s2[2].replace('♯','#').replace('♭','b'), link:'', obs:s2[3].replace(/[*_]/g,'').trim()};
     return null;
   }
@@ -322,6 +323,9 @@ function lerWhatsApp(txt){
     const mr = RE_REL.exec(r.titulo), rel = mr ? (/^amanh/i.test(mr[2]) ? 1 : 0) : null;
     const t = tipoDe(r.titulo.replace(new RegExp(RE_REL.source,'giu'),'$1').trim() || 'Culto');
     if(rel !== null && !r.data && r.dataMensagem){ const d = new Date(r.dataMensagem+'T12:00'); d.setDate(d.getDate()+rel); r.data = iso(d.getFullYear(), d.getMonth()+1, d.getDate()); }
+    // data escrita na própria linha do título: "Repertório – Culto Noite – 13-dez-26" ou "Repertório 13/12"
+    if(!r.data){ const dm = String(r.titulo||'').match(/(\d{1,2}[\/.\-]\d{1,2}(?:[\/.\-]\d{2,4})?|\d{1,2}[\s\-\/]*(?:de\s+)?[A-Za-zÀ-ÿ]{3,}\.?(?:[\s\-\/]*(?:de\s+)?\d{2,4})?)/);
+      const dd = dm && dataDe(dm[1].trim(), r.dataMensagem ? +r.dataMensagem.slice(0,4) : undefined); if(dd) r.data = dd; }
     // sem data na mensagem: usa o próximo dia do tipo de culto a partir da data da mensagem
     let data = r.data, dataExplicita = !!r.data;
     if(!data && r.dataMensagem){

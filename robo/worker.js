@@ -346,9 +346,9 @@ var require_importadores = __commonJS({
         if (x && !l.match(RE_MUSICA_TOM)) return { nome: x[1].replace(/\*/g, "").trim(), tom: x[2].replace("\u266F", "#").replace("\u266D", "b"), link: "", obs: x[3].replace(/[*_]/g, "").trim() };
         let m = l.match(RE_MUSICA_TOM_COLCH) || l.match(RE_MUSICA_TOM);
         if (!m && !RE_MUSICA.test(l) && !/https?:|repert[oó]rio/i.test(l) && !/^(tom|tonalidade|culto|data|dia|hora|hor[áa]rio|l[íi]der|ministro|ministra|banda|vocal|teclado|guitarra|viol[ãa]o|baixo|bateria)\s*[-–—:]/i.test(l)) {
-          const s1 = l.match(new RegExp("^([^\\[\\]():]{2,60}?)\\s*(?:[-\u2013\u2014:]\\s*|[\\[(]\\s*)(" + TOM + ")\\s*[\\])]?\\s*$"));
+          const s1 = l.match(new RegExp("^([^\\[\\]:]{2,90}?)\\s*[-\u2013\u2014:]\\s*(" + TOM + ")\\s*$")) || l.match(new RegExp("^([^\\[\\]():]{2,60}?)\\s*[\\[(]\\s*(" + TOM + ")\\s*[\\])]\\s*$"));
           if (s1) return { nome: s1[1].replace(/\*/g, "").trim(), tom: s1[2].replace("\u266F", "#").replace("\u266D", "b"), link: "" };
-          const s2 = l.match(new RegExp("^([^\\[\\]():]{2,60}?)\\s*[-\u2013\u2014:]\\s*(" + TOM + ")\\s+([^\\d]{1,12})$"));
+          const s2 = l.match(new RegExp("^([^\\[\\]:]{2,90}?)\\s*[-\u2013\u2014:]\\s*(" + TOM + ")\\s+([^\\d]{1,12})$"));
           if (s2) return { nome: s2[1].replace(/\*/g, "").trim(), tom: s2[2].replace("\u266F", "#").replace("\u266D", "b"), link: "", obs: s2[3].replace(/[*_]/g, "").trim() };
           return null;
         }
@@ -441,6 +441,11 @@ var require_importadores = __commonJS({
             const d = /* @__PURE__ */ new Date(r.dataMensagem + "T12:00");
             d.setDate(d.getDate() + rel);
             r.data = iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+          }
+          if (!r.data) {
+            const dm = String(r.titulo || "").match(/(\d{1,2}[\/.\-]\d{1,2}(?:[\/.\-]\d{2,4})?|\d{1,2}[\s\-\/]*(?:de\s+)?[A-Za-zÀ-ÿ]{3,}\.?(?:[\s\-\/]*(?:de\s+)?\d{2,4})?)/);
+            const dd = dm && dataDe(dm[1].trim(), r.dataMensagem ? +r.dataMensagem.slice(0, 4) : void 0);
+            if (dd) r.data = dd;
           }
           let data = r.data, dataExplicita = !!r.data;
           if (!data && r.dataMensagem) {

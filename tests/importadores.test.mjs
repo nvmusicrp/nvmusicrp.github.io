@@ -25,6 +25,12 @@ assert.match(w[0].playlist, /^https:\/\/youtube/);
   assert.equal(r.musicas[2].obs, 'Oferta (instrumental)'); assert.match(r.obs, /Passagem de som às 19:00h/); assert.match(r.playlist, /list=X/);
   assert.equal(I.lerMusicasDeLinha('*Negrito*'), null); }
 
+// colado no Telegram: sem marcador, artista entre parênteses, data na linha do título
+{ const r = I.lerWhatsApp('Repertório – Culto Noite – 13-dez-26\n⌚ Passagem de Som\n❗ 16:45h\nCanção Um (Banda X) – C\nCanção Dois (Banda Y) + Canção Três (Banda Z) – E\nFaremos só o refrão.\nCanção Quatro (Banda W) – D#\nhttps://youtube.com/playlist?list=Q')[0];
+  assert.equal(r.tipo, 'Dom Noite'); assert.equal(r.data, '2026-12-13'); assert.ok(r.dataExplicita);
+  assert.deepEqual(r.musicas.map(m => m.tom), ['C', 'E', 'D#']); assert.equal(r.musicas[0].nome, 'Canção Um (Banda X)');
+  assert.match(r.obs, /Passagem de Som/); assert.match(r.obs, /refrão/); }
+
 // escala em texto (como sai do PDF)
 const e = I.lerEscalaLinhas(['Domingo Noite – 06 de Dezembro', 'Teclado: CAIO MENDES', 'Baixo: Laura Pires', 'Bateria: –'], { ano: 2026 });
 assert.ok(e.cultos.length >= 1, JSON.stringify(e));
